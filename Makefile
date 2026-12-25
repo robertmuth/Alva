@@ -55,5 +55,11 @@ launch_server:
 launch_track_browser:
 	uv run --with glib,textual,textual_image,gst,PyGObject ./track_browser.py
 
-launch_playlist_browser:
+launch_track_browser_with_player:
+	uv run --with glib,textual,textual_image,gst,PyGObject ./track_browser_with_player.py
+
+launch_alva:
+	uv run --with glib,textual,textual_image,gst,PyGObject ./alva.py
+
+playlist_browser:
 	uv run --with glib,textual,gst,PyGObject  ./playlist_browser.py 127.0.0.1:5000
