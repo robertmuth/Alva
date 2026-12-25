@@ -1,0 +1,155 @@
+Enter your queries:
+
+$artist CONTAINS Bobby
+
+Matching tracks: 10
+0: /Bobby_McFerrin-Simple_Pleasures/track01.flac
+1: /Bobby_McFerrin-Simple_Pleasures/track02.flac
+2: /Bobby_McFerrin-Simple_Pleasures/track03.flac
+3: /Bobby_McFerrin-Simple_Pleasures/track04.flac
+4: /Bobby_McFerrin-Simple_Pleasures/track05.flac
+5: /Bobby_McFerrin-Simple_Pleasures/track06.flac
+6: /Bobby_McFerrin-Simple_Pleasures/track07.flac
+7: /Bobby_McFerrin-Simple_Pleasures/track08.flac
+8: /Bobby_McFerrin-Simple_Pleasures/track09.flac
+9: /Bobby_McFerrin-Simple_Pleasures/track10.flac
+Enter your queries:
+
+$artist CONTAINS "Bobby"
+
+Matching tracks: 10
+0: /Bobby_McFerrin-Simple_Pleasures/track01.flac
+1: /Bobby_McFerrin-Simple_Pleasures/track02.flac
+2: /Bobby_McFerrin-Simple_Pleasures/track03.flac
+3: /Bobby_McFerrin-Simple_Pleasures/track04.flac
+4: /Bobby_McFerrin-Simple_Pleasures/track05.flac
+5: /Bobby_McFerrin-Simple_Pleasures/track06.flac
+6: /Bobby_McFerrin-Simple_Pleasures/track07.flac
+7: /Bobby_McFerrin-Simple_Pleasures/track08.flac
+8: /Bobby_McFerrin-Simple_Pleasures/track09.flac
+9: /Bobby_McFerrin-Simple_Pleasures/track10.flac
+Enter your queries:
+
+$title CONTAINS e
+
+Matching tracks: 48
+0: /Bobby_McFerrin-Simple_Pleasures/track01.flac
+1: /Bobby_McFerrin-Simple_Pleasures/track03.flac
+2: /Bobby_McFerrin-Simple_Pleasures/track04.flac
+3: /Bobby_McFerrin-Simple_Pleasures/track06.flac
+4: /Bobby_McFerrin-Simple_Pleasures/track07.flac
+5: /Bobby_McFerrin-Simple_Pleasures/track08.flac
+6: /Bobby_McFerrin-Simple_Pleasures/track09.flac
+7: /Bobby_McFerrin-Simple_Pleasures/track10.flac
+8: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track01.flac
+9: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track04.flac
+10: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track05.flac
+11: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track06.flac
+12: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track07.flac
+13: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track08.flac
+14: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track09.flac
+15: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track10.flac
+16: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track11.flac
+17: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track12.flac
+18: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track13.flac
+19: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track14.flac
+20: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track15.flac
+21: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track16.flac
+22: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track17.flac
+23: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track18.flac
+24: /Take_6-Take_6/track01.flac
+25: /Take_6-Take_6/track02.flac
+26: /Take_6-Take_6/track03.flac
+27: /Take_6-Take_6/track04.flac
+28: /Take_6-Take_6/track07.flac
+29: /Take_6-Take_6/track08.flac
+30: /Take_6-Take_6/track09.flac
+31: /Take_6-Take_6/track10.flac
+32: /The_Harvard_Krokodilos-Black_Tie_Affair/track01.flac
+33: /The_Harvard_Krokodilos-Black_Tie_Affair/track02.flac
+34: /The_Harvard_Krokodilos-Black_Tie_Affair/track03.flac
+35: /The_Harvard_Krokodilos-Black_Tie_Affair/track04.flac
+36: /The_Harvard_Krokodilos-Black_Tie_Affair/track05.flac
+37: /The_Harvard_Krokodilos-Black_Tie_Affair/track06.flac
+38: /The_Harvard_Krokodilos-Black_Tie_Affair/track07.flac
+39: /The_Harvard_Krokodilos-Black_Tie_Affair/track09.flac
+40: /The_Harvard_Krokodilos-Black_Tie_Affair/track10.flac
+41: /The_Harvard_Krokodilos-Black_Tie_Affair/track11.flac
+42: /The_Harvard_Krokodilos-Black_Tie_Affair/track12.flac
+43: /The_Harvard_Krokodilos-Black_Tie_Affair/track13.flac
+44: /The_Harvard_Krokodilos-Black_Tie_Affair/track14.flac
+45: /The_Harvard_Krokodilos-Black_Tie_Affair/track15.flac
+46: /The_Harvard_Krokodilos-Black_Tie_Affair/track16.flac
+47: /The_Harvard_Krokodilos-Black_Tie_Affair/track18.flac
+Enter your queries:
+
+$composer IS UNDEF
+
+Matching tracks: 58
+0: /Bobby_McFerrin-Simple_Pleasures/track01.flac
+1: /Bobby_McFerrin-Simple_Pleasures/track02.flac
+2: /Bobby_McFerrin-Simple_Pleasures/track03.flac
+3: /Bobby_McFerrin-Simple_Pleasures/track04.flac
+4: /Bobby_McFerrin-Simple_Pleasures/track05.flac
+5: /Bobby_McFerrin-Simple_Pleasures/track06.flac
+6: /Bobby_McFerrin-Simple_Pleasures/track07.flac
+7: /Bobby_McFerrin-Simple_Pleasures/track08.flac
+8: /Bobby_McFerrin-Simple_Pleasures/track09.flac
+9: /Bobby_McFerrin-Simple_Pleasures/track10.flac
+10: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track01.flac
+11: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track02.flac
+12: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track03.flac
+13: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track04.flac
+14: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track05.flac
+15: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track06.flac
+16: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track07.flac
+17: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track08.flac
+18: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track09.flac
+19: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track10.flac
+20: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track11.flac
+21: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track12.flac
+22: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track13.flac
+23: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track14.flac
+24: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track15.flac
+25: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track16.flac
+26: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track17.flac
+27: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track18.flac
+28: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track19.flac
+29: /Take_6-Take_6/track01.flac
+30: /Take_6-Take_6/track02.flac
+31: /Take_6-Take_6/track03.flac
+32: /Take_6-Take_6/track04.flac
+33: /Take_6-Take_6/track05.flac
+34: /Take_6-Take_6/track06.flac
+35: /Take_6-Take_6/track07.flac
+36: /Take_6-Take_6/track08.flac
+37: /Take_6-Take_6/track09.flac
+38: /Take_6-Take_6/track10.flac
+39: /The_Harvard_Krokodilos-Black_Tie_Affair/track01.flac
+40: /The_Harvard_Krokodilos-Black_Tie_Affair/track02.flac
+41: /The_Harvard_Krokodilos-Black_Tie_Affair/track03.flac
+42: /The_Harvard_Krokodilos-Black_Tie_Affair/track04.flac
+43: /The_Harvard_Krokodilos-Black_Tie_Affair/track05.flac
+44: /The_Harvard_Krokodilos-Black_Tie_Affair/track06.flac
+45: /The_Harvard_Krokodilos-Black_Tie_Affair/track07.flac
+46: /The_Harvard_Krokodilos-Black_Tie_Affair/track08.flac
+47: /The_Harvard_Krokodilos-Black_Tie_Affair/track09.flac
+48: /The_Harvard_Krokodilos-Black_Tie_Affair/track10.flac
+49: /The_Harvard_Krokodilos-Black_Tie_Affair/track11.flac
+50: /The_Harvard_Krokodilos-Black_Tie_Affair/track12.flac
+51: /The_Harvard_Krokodilos-Black_Tie_Affair/track13.flac
+52: /The_Harvard_Krokodilos-Black_Tie_Affair/track14.flac
+53: /The_Harvard_Krokodilos-Black_Tie_Affair/track15.flac
+54: /The_Harvard_Krokodilos-Black_Tie_Affair/track16.flac
+55: /The_Harvard_Krokodilos-Black_Tie_Affair/track17.flac
+56: /The_Harvard_Krokodilos-Black_Tie_Affair/track18.flac
+57: /The_Harvard_Krokodilos-Black_Tie_Affair/track19.flac
+Enter your queries:
+
+$track == #2
+Matching tracks: 4
+0: /Bobby_McFerrin-Simple_Pleasures/track02.flac
+1: /Harvard_Radcliffe_Callbacks-Kaleidoscope/track02.flac
+2: /Take_6-Take_6/track02.flac
+3: /The_Harvard_Krokodilos-Black_Tie_Affair/track02.flac
+Enter your queries:

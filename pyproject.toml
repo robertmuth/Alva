@@ -1,0 +1,17 @@
+[project]
+name = "audioplayer"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "textual>=8.2.8",
+    "mutagen>=1.48.1",
+    # "numpy>=1.26.0"
+     "textual_image>=0.14.4",
+]
+
+[dependency-groups]
+dev = [
+    "textual-dev>=1.8.0",
+]

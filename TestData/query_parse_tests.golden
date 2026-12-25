@@ -1,0 +1,164 @@
+
+TRUE
+Token(TOKEN_KIND.CONST, 'TRUE', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+ValBool(val=True)
+
+FALSE
+Token(TOKEN_KIND.CONST, 'FALSE', 0)
+Token(TOKEN_KIND.EOS, '', 5)
+ValBool(val=False)
+
+UNDEF
+Token(TOKEN_KIND.CONST, 'UNDEF', 0)
+Token(TOKEN_KIND.EOS, '', 5)
+ValUndef()
+
+#333
+Token(TOKEN_KIND.NUMBER, '#333', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+ValNumber(val=333)
+
+#1.0
+Token(TOKEN_KIND.NUMBER, '#1.0', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+ValNumber(val=1.0)
+
+abc
+Token(TOKEN_KIND.STRING, 'abc', 0)
+Token(TOKEN_KIND.EOS, '', 3)
+ValString(val='abc')
+
+$the
+Token(TOKEN_KIND.ID, '$the', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+Id(name='$the')
+
+(zzz)
+Token(TOKEN_KIND.PAREN_OPEN, '(', 0)
+Token(TOKEN_KIND.STRING, 'zzz', 1)
+Token(TOKEN_KIND.PAREN_CLOSED, ')', 4)
+Token(TOKEN_KIND.EOS, '', 5)
+ExprParen(expr=ValString(val='zzz'))
+
+""""
+Token(TOKEN_KIND.STRING, '""""', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+ValString(val='""')
+
+"a""b""c"
+Token(TOKEN_KIND.STRING, '"a""b""c"', 0)
+Token(TOKEN_KIND.EOS, '', 9)
+ValString(val='a""b""c')
+
+#333 + #4444
+Token(TOKEN_KIND.NUMBER, '#333', 0)
+Token(TOKEN_KIND.OP2, '+', 5)
+Token(TOKEN_KIND.NUMBER, '#4444', 7)
+Token(TOKEN_KIND.EOS, '', 12)
+ExprBin(kind=<EXPR_BIN_KIND.ADD: 1>, lhs=ValNumber(val=333), rhs=ValNumber(val=4444))
+
+#333 + #444 - #111
+Token(TOKEN_KIND.NUMBER, '#333', 0)
+Token(TOKEN_KIND.OP2, '+', 5)
+Token(TOKEN_KIND.NUMBER, '#444', 7)
+Token(TOKEN_KIND.OP2, '-', 12)
+Token(TOKEN_KIND.NUMBER, '#111', 14)
+Token(TOKEN_KIND.EOS, '', 18)
+ExprBin(kind=<EXPR_BIN_KIND.SUB: 2>, lhs=ExprBin(kind=<EXPR_BIN_KIND.ADD: 1>, lhs=ValNumber(val=333), rhs=ValNumber(val=444)), rhs=ValNumber(val=111))
+
+$now
+Token(TOKEN_KIND.ID, '$now', 0)
+Token(TOKEN_KIND.EOS, '', 4)
+Id(name='$now')
+
+@2000-10
+Token(TOKEN_KIND.DATE_OR_DURATION, '@2000-10', 0)
+Token(TOKEN_KIND.EOS, '', 8)
+ValDate(val=datetime.datetime(2000, 10, 1, 0, 0))
+
+@2000-10-11
+Token(TOKEN_KIND.DATE_OR_DURATION, '@2000-10-11', 0)
+Token(TOKEN_KIND.EOS, '', 11)
+ValDate(val=datetime.datetime(2000, 10, 11, 0, 0))
+
+@2000-10-11T9:09
+Token(TOKEN_KIND.DATE_OR_DURATION, '@2000-10-11T9:09', 0)
+Token(TOKEN_KIND.EOS, '', 16)
+ValDate(val=datetime.datetime(2000, 10, 11, 9, 9))
+
+@5d5s
+Token(TOKEN_KIND.DATE_OR_DURATION, '@5d5s', 0)
+Token(TOKEN_KIND.EOS, '', 5)
+ValDuration(val=datetime.timedelta(days=5, seconds=5))
+
+($x == #555) | ($y == #123)
+Token(TOKEN_KIND.PAREN_OPEN, '(', 0)
+Token(TOKEN_KIND.ID, '$x', 1)
+Token(TOKEN_KIND.OP2, '==', 4)
+Token(TOKEN_KIND.NUMBER, '#555', 7)
+Token(TOKEN_KIND.PAREN_CLOSED, ')', 11)
+Token(TOKEN_KIND.OP2, '|', 13)
+Token(TOKEN_KIND.PAREN_OPEN, '(', 15)
+Token(TOKEN_KIND.ID, '$y', 16)
+Token(TOKEN_KIND.OP2, '==', 19)
+Token(TOKEN_KIND.NUMBER, '#123', 22)
+Token(TOKEN_KIND.PAREN_CLOSED, ')', 26)
+Token(TOKEN_KIND.EOS, '', 27)
+ExprOr(exprs=[ExprParen(expr=ExprCmp(kind=<EXPR_CMP_KIND.EQ: 1>, lhs=Id(name='$x'), rhs=ValNumber(val=555))), ExprParen(expr=ExprCmp(kind=<EXPR_CMP_KIND.EQ: 1>, lhs=Id(name='$y'), rhs=ValNumber(val=123)))])
+
+cool(xxx, yyy, #5 / #4)
+Token(TOKEN_KIND.STRING, 'cool', 0)
+Token(TOKEN_KIND.PAREN_OPEN, '(', 4)
+Token(TOKEN_KIND.STRING, 'xxx', 5)
+Token(TOKEN_KIND.COMMA, ',', 8)
+Token(TOKEN_KIND.STRING, 'yyy', 10)
+Token(TOKEN_KIND.COMMA, ',', 13)
+Token(TOKEN_KIND.NUMBER, '#5', 15)
+Token(TOKEN_KIND.OP2, '/', 18)
+Token(TOKEN_KIND.NUMBER, '#4', 20)
+Token(TOKEN_KIND.PAREN_CLOSED, ')', 22)
+Token(TOKEN_KIND.EOS, '', 23)
+ExprCall(callee='cool', args=[ValString(val='xxx'), ValString(val='yyy'), ExprBin(kind=<EXPR_BIN_KIND.DIV: 3>, lhs=ValNumber(val=5), rhs=ValNumber(val=4))])
+
+#4 MAX #3
+Token(TOKEN_KIND.NUMBER, '#4', 0)
+Token(TOKEN_KIND.OP2, 'MAX', 3)
+Token(TOKEN_KIND.NUMBER, '#3', 7)
+Token(TOKEN_KIND.EOS, '', 9)
+ExprBin(kind=<EXPR_BIN_KIND.MAX: 7>, lhs=ValNumber(val=4), rhs=ValNumber(val=3))
+
+$cool IS xxx
+Token(TOKEN_KIND.ID, '$cool', 0)
+Token(TOKEN_KIND.OP2, 'IS', 6)
+Token(TOKEN_KIND.STRING, 'xxx', 9)
+Token(TOKEN_KIND.EOS, '', 12)
+ExprMatch(kind=<EXPR_MATCH_KIND.IS: 1>, lhs=Id(name='$cool'), rhs=ValString(val='xxx'), case_sensitive=False, diacritics_sensitive=False)
+
+$cool REGEX:d xxx
+Token(TOKEN_KIND.ID, '$cool', 0)
+Token(TOKEN_KIND.OP2, 'REGEX:d', 6)
+Token(TOKEN_KIND.STRING, 'xxx', 14)
+Token(TOKEN_KIND.EOS, '', 17)
+ExprMatch(kind=<EXPR_MATCH_KIND.REGEX: 3>, lhs=Id(name='$cool'), rhs=ValString(val='xxx'), case_sensitive=False, diacritics_sensitive=True)
+
+$cool CONTAINS:c xxx
+Token(TOKEN_KIND.ID, '$cool', 0)
+Token(TOKEN_KIND.OP2, 'CONTAINS:c', 6)
+Token(TOKEN_KIND.STRING, 'xxx', 17)
+Token(TOKEN_KIND.EOS, '', 20)
+ExprMatch(kind=<EXPR_MATCH_KIND.CONTAINS: 2>, lhs=Id(name='$cool'), rhs=ValString(val='xxx'), case_sensitive=True, diacritics_sensitive=False)
+
+$cool GLOB:e xxx
+Token(TOKEN_KIND.ID, '$cool', 0)
+Token(TOKEN_KIND.OP2, 'GLOB:e', 6)
+Token(TOKEN_KIND.STRING, 'xxx', 13)
+Token(TOKEN_KIND.EOS, '', 16)
+ExprMatch(kind=<EXPR_MATCH_KIND.GLOB: 4>, lhs=Id(name='$cool'), rhs=ValString(val='xxx'), case_sensitive=True, diacritics_sensitive=True)
+
+$cool == UNDEF
+Token(TOKEN_KIND.ID, '$cool', 0)
+Token(TOKEN_KIND.OP2, '==', 6)
+Token(TOKEN_KIND.CONST, 'UNDEF', 9)
+Token(TOKEN_KIND.EOS, '', 14)
+ExprCmp(kind=<EXPR_CMP_KIND.EQ: 1>, lhs=Id(name='$cool'), rhs=ValUndef())

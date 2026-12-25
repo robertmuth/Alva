@@ -1,0 +1,5 @@
+$artist CONTAINS Bobby
+$artist CONTAINS "Bobby"
+$title CONTAINS e
+$composer IS UNDEF
+$track == #2

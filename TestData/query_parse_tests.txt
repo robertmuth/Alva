@@ -1,0 +1,25 @@
+TRUE
+FALSE
+UNDEF
+#333
+#1.0
+abc
+$the
+(zzz)
+""""
+"a""b""c"
+#333 + #4444
+#333 + #444 - #111
+$now
+@2000-10
+@2000-10-11
+@2000-10-11T9:09
+@5d5s
+($x == #555) | ($y == #123)
+cool(xxx, yyy, #5 / #4)
+#4 MAX #3
+$cool IS xxx
+$cool REGEX:d xxx
+$cool CONTAINS:c xxx
+$cool GLOB:e xxx
+$cool == UNDEF
