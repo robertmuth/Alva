@@ -1,4 +1,4 @@
-"""TrackBrowser Layout management for the audio player."""
+"""Column layout management for the DataTables displaying the track metadata."""
 import metadata
 import client
 
