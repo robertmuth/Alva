@@ -40,6 +40,7 @@ gPlaylistDir = ""
 
 gTracksDir = ""
 
+
 def playlist_path(PLID: str) -> str:
     return os.path.join(gPlaylistDir, PLID + ".m3u")
 
@@ -363,15 +364,17 @@ def delete_query(query: str):
         gQueries[:] = [q for q in gQueries if q != query]
         return flask.jsonify({"deleted": query})
 
+
 @app.route("/refresh/tracks", methods=["POST"])
 def refresh_tracks():
     global gTracks, gTracksDir
     all_files = metadata_cache.FindAllTracks([gTracksDir])
     gTracks = metadata_cache.UpdateMetaDataCache(
-                all_files, gTracks, num_threads=16)
+        all_files, gTracks, num_threads=16)
     # Here you would implement the logic to refresh tracks on the server.
     # For now, just return a success message.
     return flask.jsonify({"status": "success"})
+
 
 def main() -> None:
     global gPlaylistDir, gPlaylists, gTracks, gTracksDir, gMemberships, gLayouts, gQueries
@@ -431,7 +434,7 @@ def main() -> None:
             gLayouts), args.saved_layouts)
 
     if layout.DEFAULT_LAYOUT.name not in gLayouts:
-        gLayouts[layout.DEFAULT_LAYOUT.name] = layout.DEFAULT_LAYOUT.Clone()
+        gLayouts[layout.DEFAULT_LAYOUT.name] = layout.DEFAULT_LAYOUT.titles_and_widths
 
     try:
         with open(args.saved_queries, "r", encoding="utf-8", newline="") as f:
@@ -446,22 +449,19 @@ def main() -> None:
     try:
         app.run(host=args.host, port=args.port)
     finally:
-        try:
-            logging.info("Saving queries")
-            with gMutex:
-                with open(args.saved_queries, "w", encoding="utf-8") as f:
-                    for query in gQueries:
-                        f.write(query + "\n")
+        logging.info("Saving queries")
+        with gMutex:
+            with open(args.saved_queries, "w", encoding="utf-8") as f:
+                for query in gQueries:
+                    f.write(query + "\n")
 
-            logging.info("Saving layouts")
-            with open(args.saved_layouts, "w", encoding="utf-8") as f:
-                f.write(json.dumps(gLayouts))
+        logging.info("Saving layouts")
+        with open(args.saved_layouts, "w", encoding="utf-8") as f:
+            f.write(json.dumps(gLayouts))
 
-            logging.info("Saving track cache")
-            metadata.WriteJsonDB(args.track_cache, gTracks)
-            logging.info("Saving complete")
-        finally:
-            signal.signal(signal.SIGTERM, previous_sigterm)
+        logging.info("Saving track cache")
+        metadata.WriteJsonDB(args.track_cache, gTracks)
+        logging.info("Saving complete")
 
 
 if __name__ == "__main__":
