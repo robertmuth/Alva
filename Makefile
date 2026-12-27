@@ -36,6 +36,17 @@ server_test:
 	python3 client_track_test.py 127.0.0.1:5155
 
 
+
+dep-tree:
+	uv tree
+
+dep-sync:
+	uv sync --upgrade
+
+dep-list-versions:
+	uv tree --outdated --depth=1
+
+
 cloc:
 	cloc quiet  --by-file --hide-rate --docstring-as-code *.py
 
@@ -48,18 +59,18 @@ launch_player:
 
 
 launch_server:
-	uv run --with flask,mutagen server.py /music/0_Playlist /music TestData/song_cache.json.gz --port 5000
+	uv run --offline --with flask,mutagen server.py /music/0_Playlist /music TestData/song_cache.json.gz --port 5000
 
 
 
 launch_track_browser:
-	uv run --with glib,textual,textual_image,gst,PyGObject ./track_browser.py
+	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./track_browser.py
 
 launch_track_browser_with_player:
-	uv run --with glib,textual,textual_image,gst,PyGObject ./track_browser_with_player.py
+	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./track_browser_with_player.py
 
 launch_alva:
-	uv run --with glib,textual,textual_image,gst,PyGObject ./alva.py
+	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./alva.py
 
 playlist_browser:
-	uv run --with glib,textual,gst,PyGObject  ./playlist_browser.py 127.0.0.1:5000
+	uv run --offline --with glib,textual,gst,PyGObject  ./playlist_browser.py 

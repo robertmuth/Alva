@@ -1,10 +1,11 @@
 [project]
-name = "audioplayer"
-version = "0.1.0"
-description = "Add your description here"
+name = "alva"
+version = "0.5.0"
+description = "Alva - A TUI Music Player"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "flask>=3.0.0",
     "textual>=8.2.8",
     "mutagen>=1.48.1",
     # "numpy>=1.26.0"
