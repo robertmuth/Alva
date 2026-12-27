@@ -278,7 +278,7 @@ class Parser:
             self._advance()
             return qe.ExprParen(expr)
 
-        elif token.kind in _UNARY_TABLE:
+        elif token.kind == TOKEN_KIND.OP1:
             # Unary operator
             bp, ctor = _UNARY_TABLE[token.value]
             e = self._parse_expression(bp)

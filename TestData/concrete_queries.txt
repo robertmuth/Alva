@@ -3,3 +3,8 @@ $artist CONTAINS "Bobby"
 $title CONTAINS e
 $composer IS UNDEF
 $track == #2
+"Bobby"
+$track == #2 & $track == #3
+$track == #2 | $track == #3
+Bobby | Harvard
+Bobby & ~ track07

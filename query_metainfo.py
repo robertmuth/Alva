@@ -33,7 +33,7 @@ FIELDS = {
     "$file_modification_date": (metadata.FILE_MODIFICATION_DATE,
                                 datetime.datetime),
     "$file_creation_date": (metadata.FILE_CREATION_DATE,
-                                datetime.datetime),
+                            datetime.datetime),
     #
     "$file_size": (metadata.FILE_SIZE, int),
     "$sample_rate": (metadata.SAMPLE_RATE, int),
@@ -103,6 +103,24 @@ def MakeSimpleQuery(value_node, kind):
     return query_engine.ExprOr(conds)
 
 
+def RewriteQueryExpandingSyntacticalSugar(query_expr):
+    if isinstance(query_expr, query_engine.ValString):
+        return MakeSimpleQuery(query_expr, str)
+    elif isinstance(query_expr, query_engine.ExprAnd):
+        for i, expr in enumerate(query_expr.exprs):
+            query_expr.exprs[i] = RewriteQueryExpandingSyntacticalSugar(expr)
+        return query_expr
+    elif isinstance(query_expr, query_engine.ExprOr):
+        for i, expr in enumerate(query_expr.exprs):
+            query_expr.exprs[i] = RewriteQueryExpandingSyntacticalSugar(expr)
+        return query_expr
+    elif isinstance(query_expr, query_engine.ExprNot):
+        query_expr.expr = RewriteQueryExpandingSyntacticalSugar(query_expr.expr)
+        return query_expr
+    else:
+        return query_expr
+
+
 def QueryTracks(query_str: str, tracks: collections.abc.Iterable[metadata.TrackRecord]) -> list[str]:
     query_str = query_str.strip()
     logging.info("Query string: %s", query_str)
@@ -112,11 +130,9 @@ def QueryTracks(query_str: str, tracks: collections.abc.Iterable[metadata.TrackR
     for t in tokens:
         logging.info("Token: %s", t)
     query_expr = query_parse.Parser(tokens).parse()
-    if isinstance(query_expr, query_engine.ValString):
-        logging.info("Making simple query for  %s", query_expr)
-        query_expr = MakeSimpleQuery(query_expr, str)
-        logging.info("Simple query expression: %s", query_expr)
-    logging.info("Query expression: %s", query_expr)
+    logging.info("Query expression before rewriting: %s", query_expr)
+    query_expr = RewriteQueryExpandingSyntacticalSugar(query_expr)
+    logging.info("Query expression after rewriting: %s", query_expr)
     out = []
     processed = 0
     extra = {"$now": datetime.datetime.now()}
