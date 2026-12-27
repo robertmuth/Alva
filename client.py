@@ -97,6 +97,11 @@ class Client:
         """Returns [metadata_list] for the given tracks."""
         return self._request("POST", "/tracks/read", tracks)
 
+    # /tracks/delete
+    def TracksDelete(self, tracks: list[str]):
+        """Deletes the given tracks."""
+        return self._request("DELETE", "/tracks/delete", tracks)
+
     # /tracks/readuncached
     def TracksReadUncached(self, tracks: list[str]):
         """Returns [metadata_list] for the given tracks, updating the cache."""

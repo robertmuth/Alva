@@ -12,6 +12,10 @@ import os
 import threading
 import flask
 #
+import gi
+gi.require_version('Gst', '1.0')
+from gi.repository import Gio, GLib
+#
 import metadata_cache
 import metadata
 import layout
@@ -254,15 +258,47 @@ def read_tracks():
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
-    if not tracks:
-        tracks = gTracks.keys()
-    metadata_list = []
-    for t in tracks:
-        if t in gTracks:
-            metadata_list.append(gTracks.get(t, None))
-        else:
-            logging.warning("Track %s not found in track database", t)
-    return flask.jsonify(metadata_list)
+    with gMutex:
+        if not tracks:
+            tracks = gTracks.keys()
+        metadata_list = []
+        for t in tracks:
+            if t in gTracks:
+                metadata_list.append(gTracks.get(t, None))
+            else:
+                logging.warning("Track %s not found in track database", t)
+        return flask.jsonify(metadata_list)
+
+@app.route("/tracks/delete", methods=["DELETE"])
+def delete_tracks():
+    global gTracks, gMemberships
+    tracks = flask.request.get_json(silent=True)
+    if not isinstance(tracks, list) or not all(isinstance(t, str) for t in tracks):
+        return error("request body must be a JSON array of files")
+
+    with gMutex:
+        for track in tracks:
+            if track not in gTracks:
+                return error(f"unknown track {track!r}", 404)
+            playlists = gMemberships.get(track)
+            if playlists:
+                return error(f"track {track!r} belongs to a playlist", 404)
+
+        deleted = []
+        for track in tracks:
+            try:
+                trashed = Gio.File.new_for_path(track).trash(None)
+            except GLib.Error as e:
+                logging.exception("Failed to trash track %s", track)
+                return flask.jsonify({"error": f"failed to trash track {track!r}: {e}",
+                                      "deleted": deleted}), 500
+            if not trashed:
+                logging.error("Failed to trash track %s", track)
+                return flask.jsonify({"error": f"failed to trash track {track!r}",
+                                      "deleted": deleted}), 500
+            del gTracks[track]
+            deleted.append(track)
+        return flask.jsonify("OK")
 
 
 @app.route("/tracks/readuncached", methods=["POST"])
@@ -271,36 +307,38 @@ def read_tracks_uncached():
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
-    if not tracks:
-        tracks = list(gTracks.keys())
-    changed = metadata_cache.BuildMetaDataCache(tracks)
-    gTracks.update(changed)
+    with gMutex:
+        if not tracks:
+            tracks = list(gTracks.keys())
+        changed = metadata_cache.BuildMetaDataCache(tracks)
+        gTracks.update(changed)
 
-    metadata_list = []
-    for t in tracks:
-        if t in gTracks:
-            metadata_list.append(gTracks.get(t, None))
-        else:
-            logging.warning("Track %s not found in track database", t)
-    return flask.jsonify(metadata_list)
+        metadata_list = []
+        for t in tracks:
+            if t in gTracks:
+                metadata_list.append(gTracks.get(t, None))
+            else:
+                logging.warning("Track %s not found in track database", t)
+        return flask.jsonify(metadata_list)
 
 
 @app.route("/memberships/read", methods=["POST"])
 def read_memberships():
-    global gMemberships, gTracks
+    global gTracks, gMemberships
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
-    if not tracks:
-        tracks = gTracks.keys()
-    memberships = {}
-    for t in tracks:
-        m = gMemberships.get(t)
-        if m:
-            memberships[t] = m
-    logging.info("Found %d memberships out of %d",
-                 len(memberships), len(tracks))
-    return flask.jsonify(memberships)
+    with gMutex:
+        if not tracks:
+            tracks = gTracks.keys()
+        memberships = {}
+        for t in tracks:
+            m = gMemberships.get(t)
+            if m:
+                memberships[t] = m
+        logging.info("Found %d memberships out of %d",
+                     len(memberships), len(tracks))
+        return flask.jsonify(memberships)
 
 
 @app.route("/clipboard/get/<tag>")
@@ -368,12 +406,11 @@ def delete_query(query: str):
 @app.route("/refresh/tracks", methods=["POST"])
 def refresh_tracks():
     global gTracks, gTracksDir
-    all_files = metadata_cache.FindAllTracks([gTracksDir])
-    gTracks = metadata_cache.UpdateMetaDataCache(
-        all_files, gTracks, num_threads=16)
-    # Here you would implement the logic to refresh tracks on the server.
-    # For now, just return a success message.
-    return flask.jsonify({"status": "success"})
+    with gMutex:
+        all_files = metadata_cache.FindAllTracks([gTracksDir])
+        gTracks = metadata_cache.UpdateMetaDataCache(
+            all_files, gTracks, num_threads=16)
+        return flask.jsonify({"status": "success"})
 
 
 def main() -> None:
