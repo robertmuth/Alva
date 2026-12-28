@@ -76,10 +76,18 @@ _FLAGS_TO_STRING: list[Any] = [
 ]
 
 
+class ActivePlaylist:
+    def __init__(self, name: str, pre_marked_tracks: set[str]) -> None:
+        self.name = name
+        self.lock = -1
+        # self.original_tracks = track
+        # self.current_tracks = track.copy()
+        self.pre_marked_tracks = pre_marked_tracks
+
+
 class DataProvider:
-    def __init__(self, server: client.Client, pre_marked_tracks: set[str] = set(), playlist=None) -> None:
+    def __init__(self, server: client.Client, playlist=None) -> None:
         self._server = server
-        self._pre_marked_tracks = pre_marked_tracks
         self._tracks: list[str] = []
         self._memberships: dict[str, list[str]] = {}
         self._db: dict[str, metadata.TrackRecord] = {}
@@ -148,11 +156,13 @@ class DataProvider:
     def get_unfiltered_tracks(self) -> list[str]:
         return self._tracks
 
-    def get_pre_marked_tracks(self) -> set[str]:
-        return self._pre_marked_tracks
-
     def get_memberships_for_track(self, filename: str) -> list[str]:
         return list(self._memberships.get(filename, []))
+
+    def delete_tracks(self, tracks: list[str]) -> None:
+        self._server.TracksDelete(tracks)
+        for t in tracks:
+            del self._db[t]
 
     def get_metadata_for_track(self, filename: str) -> metadata.TrackRecord:
 
@@ -213,7 +223,6 @@ class DataProvider:
 
     def get_playlist(self) -> str | None:
         return self.playlist
-
 
 
 class MetadataScreen(textual.screen.ModalScreen):
@@ -283,6 +292,7 @@ class TrackBrowser(textual.widget.Widget):
         ("i", "show_info", "Info"),
         ("e", "edit_metadata", "Edit Metadata"),
         ("E", "edit_marked_metadata", "Edit Marked Metadata"),
+        ("D", "delete_marked_tracks", "Trash Marked Tracks"),
         ("b", "measure_bpm", "Measure BPM"),
         ("w", "toggle_writable", "Toggle Read/Write"),
         ("l", "list_membership", "List Membership"),
@@ -310,6 +320,7 @@ class TrackBrowser(textual.widget.Widget):
     def __init__(
         self,
         data_provider: DataProvider,
+        active_playlist: ActivePlaylist | None,
         layout: layout.Layout,
         clipboard: tui_util.Clipboard,
         query_db: input_widget.QueryDB,
@@ -327,6 +338,7 @@ class TrackBrowser(textual.widget.Widget):
         super().__init__(**kwargs)
         #
         self._data_provider = data_provider
+        self._active_playlist = active_playlist
         self._clipboard = clipboard
         #
         self._tracks = []
@@ -514,7 +526,8 @@ class TrackBrowser(textual.widget.Widget):
     def on_mount(self) -> None:
         logging.info("TrackBrowser: on_mount")
         self._refresh_data()
-        self._mark_tracks(self._data_provider.get_pre_marked_tracks())
+        if self._active_playlist:
+            self._mark_tracks(self._active_playlist.pre_marked_tracks)
 
     def on_data_table_header_selected(self, event: textual.widgets.DataTable.HeaderSelected) -> None:
         self._header_selection.header_selection(event)
@@ -582,45 +595,56 @@ class TrackBrowser(textual.widget.Widget):
             return False
         self._rows_have_changed = True
         return True
+
     # ======================================================================
 
-    def action_copy_rows(self) -> None:
-        selected = [track for track, flags in zip(self._tracks, self._flags)
-                    if flags & 1]
+    def _get_not_selected_triples(self):
+        remaining = [(track, flags, row_key) for track, flags, row_key in
+                     zip(self._tracks, self._flags, self._row_keys)
+                     if not flags & FLAG_MARKED]
+        if remaining:
+            track, flags, row_keys = zip(*remaining)
+        else:
+            track, flags, row_keys = [], [], []
+        return list(track), list(flags), list(row_keys)
+
+    def _cut_copy_shared(self) -> int:
+        selected = [t for t, f in zip(
+            self._tracks, self._flags) if f & FLAG_MARKED]
         if not selected:
             self.set_status("No rows selected")
-            return
+            return 0
         self._clipboard.set(ROW_CLIPBOARD_TAG, selected)
-        self.set_status(f"Copied {len(selected)} rows")
+        return len(selected)
+
+    def action_copy_rows(self) -> None:
+        n = self._cut_copy_shared()
+        if n:
+            self.set_status(f"Copied {n} rows")
 
     def action_cut_rows(self) -> None:
         if not self._maybe_mark_dirty():
             return
-        selected = [(track, flags, row_key) for track, flags, row_key in
-                    zip(self._tracks, self._flags, self._row_keys)
-                    if flags & 1]
-        if not selected:
-            self.set_status("No rows selected")
+        n = self._cut_copy_shared()
+        if n == 0:
             return
-        self._clipboard.set(ROW_CLIPBOARD_TAG, [t for t, f, r in selected])
-        remaining = [(track, flags, row_key) for track, flags, row_key in
-                     zip(self._tracks, self._flags, self._row_keys)
-                     if not flags & 1]
-        if remaining:
-            new_track, new_flags, new_row_keys = zip(*remaining)
-        else:
-            new_track, new_flags, new_row_keys = [], [], []
-        self._tracks = list(new_track)
-        self._flags = list(new_flags)
+
+        tracks, flags, row_keys = self._get_not_selected_triples()
+
         if USE_FAST_UPDATE_HACK:
-            self._row_keys = list(new_row_keys)
-            for _, _, row_key in selected:
-                self._remove_row(row_key)
+            for f, r in zip(self._flags, self._row_keys):
+                if f & FLAG_MARKED:
+                    self._remove_row(r)
+            self._tracks = tracks
+            self._flags = flags
+            self._row_keys = row_keys
             self._force_new_table_row_order()
             self._update_header()
         else:
+            self._tracks = tracks
+            self._flags = flags
             self._delete_and_recreate_all_rows()
-        self.set_status(f"Cut {len(selected)} rows")
+        self.set_status(f"Cut {n} rows")
 
     def action_paste_rows(self) -> None:
         if not self._maybe_mark_dirty():
@@ -785,6 +809,59 @@ class TrackBrowser(textual.widget.Widget):
             self.set_status("No marked tracks to edit")
             return
         self._generic_edit_metadata(filenames)
+
+    def _remove_deleted_tracks(self, tracks: set[str]) -> None:
+        if not tracks:
+            return
+        self._data_provider.forget_tracks(tracks)
+        remaining = [(track, flags) for track, flags in zip(self._tracks, self._flags)
+                     if track not in tracks]
+        self._tracks = [track for track, _ in remaining]
+        self._flags = [flags for _, flags in remaining]
+        self._row_keys = []
+        self._delete_and_recreate_all_rows()
+
+    def action_delete_marked_tracks(self) -> None:
+        del_tracks = [track for track, flags in zip(self._tracks, self._flags)
+                      if flags & FLAG_MARKED]
+        if not del_tracks:
+            self.set_status("No marked tracks to delete")
+            return
+
+        if self._data_provider.get_playlist() is not None:
+            self.set_status(
+                "Deleting tracks is only possible in all tracks view")
+            return
+
+        def _handle_confirm(confirmed: bool | None) -> None:
+            if not confirmed:
+                return
+            try:
+                self._data_provider.delete_tracks(del_tracks)
+            except (client.ClientError, OSError) as error:
+                logging.exception("Cannot delete marked tracks")
+                self.set_status(f"Cannot delete tracks: {error}")
+                return
+            tracks, flags, row_keys = self._get_not_selected_triples()
+            if USE_FAST_UPDATE_HACK:
+                for f, r in zip(self._flags, self._row_keys):
+                    if f & FLAG_MARKED:
+                        self._remove_row(r)
+                self._tracks = tracks
+                self._flags = flags
+                self._row_keys = row_keys
+                self._force_new_table_row_order()
+                self._update_header()
+            else:
+                self._tracks = tracks
+                self._flags = flags
+                self._delete_and_recreate_all_rows()
+            self.set_status(f"Moved {len(del_tracks)} tracks to trash")
+
+        self.app.push_screen(
+            tui_util.ConfirmScreen(
+                f"Move {len(del_tracks)} marked tracks to trash?"),
+            _handle_confirm)
 
     def action_measure_bpm(self) -> None:
         filename, flags, row_key = self.get_row(self.get_current_index())
@@ -985,9 +1062,6 @@ def _DefaultRenderer(s: str):
     return tui_util.TextLeft(s.replace(metadata.RS, " · "))
 
 
-
-
-
 if __name__ == "__main__":
     import logger_widget
     import argparse
@@ -1008,7 +1082,7 @@ if __name__ == "__main__":
 
         def compose(self) -> textual.app.ComposeResult:
             self._track_browser = TrackBrowser(
-                DataProvider(gServer), layout.DEFAULT_LAYOUT,
+                DataProvider(gServer), None, layout.DEFAULT_LAYOUT,
                 tui_util.Clipboard(gServer), input_widget.QueryDB(gServer))
             yield self._track_browser
             yield textual.widgets.Footer()

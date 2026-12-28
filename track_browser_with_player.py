@@ -82,6 +82,11 @@ class TrackBrowserWithPlayerScreen(textual.screen.Screen):
 
     Note:Sorting does not count as modifying the playlist.
 
+## Deleting Tracks
+
+    Press 'D' to move marked tracks to the trash after confirmation.
+    Tracks in present in other playlists cannot be deleted.
+
 ## Changing the table Layout
 
 TODO
@@ -106,7 +111,8 @@ TODO
         ("escape", "quit", "Back"),
     ]
 
-    def __init__(self, data_provider: track_browser.DataProviderIF,
+    def __init__(self, data_provider: track_browser.DataProvider,
+                 active_playlist: track_browser.ActivePlaylist | None,
                  layout: layout.Layout,
                  clipboard: track_browser.tui_util.Clipboard,
                  query_db: input_widget.QueryDB,
@@ -119,7 +125,7 @@ TODO
         self._player = player_widget.PlayerWidget(
             self._next_track_cb, self._log_message_cb, self._tag_reporter_cb, id="player")
         self._track_browser = track_browser.TrackBrowser(
-            self._data_provider, self._layout, self._clipboard,
+            self._data_provider, active_playlist, self._layout, self._clipboard,
             query_db,
             id="track-browser")
 
@@ -152,7 +158,7 @@ TODO
     def _tag_reporter_cb(self, tag: str, value: str) -> None:
         pass
 
-    def on_data_table_row_selected(self, event: textual.widgets.DataTable.RowSelected) -> None:
+    def on_data_table_row_selected(self, _event: textual.widgets.DataTable.RowSelected) -> None:
         """Handle row selection in the data table."""
         logging.info("Play track action triggered")
         sb: track_browser.TrackBrowser = self._track_browser
@@ -219,7 +225,7 @@ if __name__ == "__main__":
 
         def on_ready(self) -> None:
             self.push_screen(TrackBrowserWithPlayerScreen(
-                track_browser.DataProvider(gServer),
+                track_browser.DataProvider(gServer), None,
                 layout.DEFAULT_LAYOUT,
                 track_browser.tui_util.Clipboard(gServer),
                 input_widget.QueryDB(gServer)))

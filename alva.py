@@ -151,10 +151,12 @@ class App(textual.app.App):
     def on_open_member_playlist(self, message: membership_widget.OpenMemberPlaylist) -> None:
         logging.info("Opening member playlist: %s, track: %s",
                      message.playlist, message.track)
-        dp = track_browser.DataProvider(gServer, {message.track})
+        active_playlist = track_browser.ActivePlaylist(message.playlist,
+                                                       {message.track})
+        dp = track_browser.DataProvider(gServer)
         dp.playlist = message.playlist
         self.app.push_screen(track_browser_with_player.TrackBrowserWithPlayerScreen(
-            dp, gLayoutCorpus.default_layout(),
+            dp, active_playlist, gLayoutCorpus.default_layout(),
             tui_util.Clipboard(gServer), gQueryDB))
 
     def on_open_playlist(self, message: playlist_browser.OpenPlaylist) -> None:
@@ -162,10 +164,14 @@ class App(textual.app.App):
         pl = message.playlist
         if pl == metadata.PSEUDO_PLAYLIST:
             pl = None
+            active_playlist = None
+        else:
+            active_playlist = track_browser.ActivePlaylist(pl, set())
+
         gDataProvider.playlist = pl
         # gDataProvider.refresh_data()
         self.app.push_screen(track_browser_with_player.TrackBrowserWithPlayerScreen(
-            gDataProvider, gLayoutCorpus.default_layout(),
+            gDataProvider, active_playlist, gLayoutCorpus.default_layout(),
             tui_util.Clipboard(gServer), gQueryDB))
 
     def on_edit_column_layout(self, message: track_browser.EditColumnLayout) -> None:
@@ -175,6 +181,7 @@ class App(textual.app.App):
 
         self.push_screen(layout_editor_widget.LayoutEditorScreen(
             gLayoutCorpus, message.layout_name), handle_result)
+
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO,
