@@ -9,6 +9,7 @@ Usage:
 """
 
 import json
+from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,8 +56,12 @@ class Client:
     def _pid(pid: str) -> str:
         return urllib.parse.quote(pid, safe="")
 
+    # /epochs
+    def Epochs(self):
+        return self._request("GET", "/epochs")
+
     # /playlists/list
-    def PlaylistsList(self) -> list[list[str | int | int | int, int]]:
+    def PlaylistsList(self) -> list[list[Any]]:
         """Return [name, track count, missing count, duration seconds, bytes] rows."""
         return self._request("GET", "/playlists/list")
 

@@ -4,6 +4,7 @@ Flask app that serves m3u playlists, with a simple lock protocol to
 protect playlists from concurrent modification. See Server.md.
 """
 
+
 import argparse
 import json
 import logging
@@ -16,9 +17,9 @@ import gi
 gi.require_version('Gst', '1.0')
 from gi.repository import Gio, GLib
 #
-import metadata_cache
-import metadata
 import layout
+import metadata
+import metadata_cache
 
 app = flask.Flask(__name__)
 
@@ -43,6 +44,10 @@ gMutex = threading.Lock()
 gPlaylistDir = ""
 
 gTracksDir = ""
+
+
+gMembershipsEpoch = 0
+gTracksEpoch = 0
 
 
 def playlist_path(PLID: str) -> str:
@@ -102,6 +107,7 @@ def load_tracks(track_dir: str, track_cache: str) -> list:
 
 
 def compute_memberships(playlists: dict[str, list[str]], tracks: dict[str, list]) -> dict[str, list[str]]:
+    global gMembershipsEpoch
     out: dict[str, list[str]] = {}
     for pl, items in playlists.items():
         for t in items:
@@ -115,9 +121,17 @@ def compute_memberships(playlists: dict[str, list[str]], tracks: dict[str, list]
             if pl != r[-1]:
                 r.append(pl)
     logging.info("Tracks in playlists: %d", len(out))
+    gMembershipsEpoch += 1
     return out
 
 # ----------------------------------------
+@app.route("/epochs")
+def get_epochs():
+    with gMutex:
+        return flask.jsonify({
+            "memberships": gMembershipsEpoch,
+            "tracks": gTracksEpoch,
+        })
 
 
 @app.route("/playlist/lock/<PLID>")
@@ -226,7 +240,7 @@ def create_playlist(PLID: str):
         return flask.jsonify({"created": PLID})
 
 
-def _ExtratPlaylistInfo(tracks: list[str]) -> tuple[int, datetime.timedelta, int]:
+def _ExtractPlaylistInfo(tracks: list[str]) -> tuple[int, datetime.timedelta, int]:
     missing_tracks = 0
     total_duration = datetime.timedelta()
     total_size = 0
@@ -244,11 +258,12 @@ def _ExtratPlaylistInfo(tracks: list[str]) -> tuple[int, datetime.timedelta, int
 def list_playlists():
     with gMutex:
         playlists = []
-        playlists.append((metadata.PSEUDO_PLAYLIST, len(
-            gTracks), * _ExtratPlaylistInfo(list(gTracks.keys()))))
+        # we pretend the pseudo playlist is always writable/locked
+        playlists.append((metadata.PSEUDO_PLAYLIST, True, len(
+            gTracks), * _ExtractPlaylistInfo(list(gTracks.keys()))))
         for name, tracks in sorted(gPlaylists.items()):
             playlists.append(
-                [name, len(tracks), * _ExtratPlaylistInfo(tracks)])
+                [name, name in gLocks, len(tracks), * _ExtractPlaylistInfo(tracks)])
         return flask.jsonify(playlists)
 
 
@@ -269,9 +284,10 @@ def read_tracks():
                 logging.warning("Track %s not found in track database", t)
         return flask.jsonify(metadata_list)
 
+
 @app.route("/tracks/delete", methods=["DELETE"])
 def delete_tracks():
-    global gTracks, gMemberships
+    global gTracks, gTracksEpoch, gMemberships
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list) or not all(isinstance(t, str) for t in tracks):
         return error("request body must be a JSON array of files")
@@ -298,12 +314,13 @@ def delete_tracks():
                                       "deleted": deleted}), 500
             del gTracks[track]
             deleted.append(track)
+        gTracksEpoch += 1
         return flask.jsonify("OK")
 
 
 @app.route("/tracks/readuncached", methods=["POST"])
 def read_tracks_uncached():
-    global gTracks
+    global gTracks, gTracksEpoch
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
@@ -319,6 +336,7 @@ def read_tracks_uncached():
                 metadata_list.append(gTracks.get(t, None))
             else:
                 logging.warning("Track %s not found in track database", t)
+        gTracksEpoch += 1
         return flask.jsonify(metadata_list)
 
 
