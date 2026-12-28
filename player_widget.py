@@ -19,9 +19,11 @@ import textual.app
 import textual.events
 import textual.containers
 import textual_image.renderable
+import textual_image.widget
 #
 import media_player
 import tui_util
+import metadata_cache
 
 
 @dataclasses.dataclass
@@ -137,6 +139,11 @@ class PlayerWidget(textual.widget.Widget):
         width: 20;
     }
 
+    #cover {
+        /* cells tend to have a 1:2 aspect ratio */
+        width: 8;
+        height: 4;
+    }
     """
 
     def __init__(self, next_track_cb: Callable[[], TrackParameter | None], message_logger,
@@ -154,14 +161,17 @@ class PlayerWidget(textual.widget.Widget):
         self._next_track_cb = next_track_cb
         self._next_track_cache: TrackParameter | None = None
         self._last_non_progress_status_update = time.time()
+        self._cover = textual_image.widget.Image(EMPTY_PIL_IMAGE, id="cover")
 
     def compose(self) -> textual.app.ComposeResult:
         """Create child widgets for the player."""
-
-        with textual.containers.Horizontal(id="playback-status"):
-            yield self._status
-            yield self._description
-        yield self._progress
+        with textual.containers.Horizontal(id="h"):
+            with textual.containers.Vertical(id="v"):
+                with textual.containers.Horizontal(id="playback-status"):
+                    yield self._status
+                    yield self._description
+                yield self._progress
+            yield self._cover
 
     def _set_status(self, message: str, progress: bool = False) -> None:
         if progress:
@@ -251,7 +261,11 @@ class PlayerWidget(textual.widget.Widget):
                                     track.range, track.envelope)
             points = _GetRmsValues(track.url)
             self._progress.set_rms_values(points)
-
+            #
+            img = metadata_cache.LoadCoverArtDirectory(track.url)
+            if img is None:
+                img = EMPTY_PIL_IMAGE
+            self._cover.image = img
             # self._set_status(f"New song {url}")
 
         position = None

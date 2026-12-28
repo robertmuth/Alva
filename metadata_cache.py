@@ -4,9 +4,18 @@ import logging
 import os
 import re
 import sys
+import base64
+import binascii
+import io
+import struct
 import mutagen
 import mutagen.mp4
 import mutagen.easyid3
+import mutagen.flac
+import mutagen.id3
+import mutagen.apev2
+import mutagen.asf
+import PIL.Image
 import collections
 import datetime
 import metadata
@@ -70,9 +79,7 @@ IMPORTANT_TAGS = set([
 ])
 
 EASY_TAGS = sorted([k for k in mutagen.easyid3.EasyID3.valid_keys.keys() if "*" not in k] +
-                ["replay_track_gain", "replay_album_gain", "replay_track_peak", "replay_album_peak"])
-
-
+                   ["replay_track_gain", "replay_album_gain", "replay_track_peak", "replay_album_peak"])
 
 
 def _FloatStringToTimeDelta(secs: float) -> datetime.timedelta:
@@ -346,6 +353,100 @@ def ExtractMetadata(f, easy=False) -> metadata.TrackRecord | None:
     assert out[metadata.DURATION] is not None, f"Missing duration for file {f}"
 
     return out
+
+
+def _AsfPictureData(value: bytes) -> bytes:
+    if len(value) < 5:
+        raise ValueError("short ASF picture header")
+    size = struct.unpack_from("<I", value, 1)[0]
+    offset = 5
+    for _ in range(2):
+        while offset + 1 < len(value) and value[offset:offset + 2] != b"\0\0":
+            offset += 2
+        if offset + 1 >= len(value):
+            raise ValueError("unterminated ASF picture string")
+        offset += 2
+    if len(value) - offset < size:
+        raise ValueError("short ASF picture data")
+    return value[offset:offset + size]
+
+
+def _EmbeddedPictures(audio, track: str):
+    for picture in getattr(audio, "pictures", []):
+        yield picture.data
+    tags = audio.tags
+    if tags is None:
+        return
+    if isinstance(tags, mutagen.id3.ID3):
+        for picture in tags.getall("APIC"):
+            yield picture.data
+    elif isinstance(tags, mutagen.mp4.MP4Tags):
+        yield from tags.get("covr", [])
+    elif isinstance(tags, mutagen.apev2.APEv2):
+        for key in ("Cover Art (Front)", "Cover Art (Back)"):
+            value = tags.get(key)
+            if isinstance(value, mutagen.apev2.APEBinaryValue):
+                _, separator, data = bytes(value).partition(b"\0")
+                if separator:
+                    yield data
+                else:
+                    logging.warning("Invalid APE picture in %s", track)
+    elif isinstance(tags, mutagen.asf.ASFTags):
+        for value in tags.get("WM/Picture", []):
+            try:
+                yield _AsfPictureData(value.value)
+            except (ValueError, struct.error) as err:
+                logging.warning("Invalid ASF picture in %s: %s", track, err)
+    else:
+        for value in tags.get("metadata_block_picture", []):
+            try:
+                yield mutagen.flac.Picture(base64.b64decode(value, validate=True)).data
+            except (binascii.Error, ValueError, struct.error, mutagen.MutagenError) as err:
+                logging.warning(
+                    "Invalid embedded picture in %s: %s", track, err)
+        for value in tags.get("coverart", []):
+            try:
+                yield base64.b64decode(value, validate=True)
+            except (binascii.Error, ValueError) as err:
+                logging.warning(
+                    "Invalid embedded picture in %s: %s", track, err)
+
+
+def LoadCoverArtEmbedded(track: str) -> PIL.Image.Image | None:
+    """Load embedded artwork, or a PNG/JPEG in the track's directory."""
+    try:
+        audio = mutagen.File(track)
+    except (mutagen.MutagenError, OSError) as err:
+        logging.warning("Cannot read embedded artwork from %s: %s", track, err)
+        audio = None
+    if audio is not None:
+        for data in _EmbeddedPictures(audio, track):
+            try:
+                with PIL.Image.open(io.BytesIO(data)) as image:
+                    return image.copy()
+            except (OSError, ValueError) as err:
+                logging.warning(
+                    "Cannot decode embedded artwork in %s: %s", track, err)
+    return None
+
+
+def LoadCoverArtDirectory(track: str) -> PIL.Image.Image | None:
+    directory = os.path.dirname(track) or "."
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError as err:
+        logging.warning("Cannot list artwork directory %s: %s", directory, err)
+        return None
+    for name in names:
+        if os.path.splitext(name)[1].lower() not in (".png", ".jpg", ".jpeg"):
+            continue
+        filename = os.path.join(directory, name)
+        try:
+            with PIL.Image.open(filename) as image:
+                return image.copy()
+        except (OSError, ValueError) as err:
+            logging.warning("Cannot load artwork %s: %s", filename, err)
+    return None
 
 
 def BuildMetaDataCache(tracks: list[str], num_threads: int = 16) -> dict:
