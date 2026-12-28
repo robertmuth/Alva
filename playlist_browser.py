@@ -76,6 +76,7 @@ class RenamePlaylistScreen(textual.screen.ModalScreen[str | None]):
 
 COLUMN_LAYOUT = [
     ("Name", 50),
+    ("State", 5),
     ("#Songs", 6),
     ("#Missing", 8),
     ("Duration", 10),
@@ -109,8 +110,9 @@ def _partition_playlists(playlists: list[PLAYLIST]) -> list[list[PLAYLIST]]:
 
 
 def _Render(pl: list[Any]) -> PLAYLIST:
-    name, tracks, missing, duration, bytes = pl
+    name, unlocked, tracks, missing, duration, bytes = pl
     return [name,
+            "⚠️" if unlocked else "  ",
             str(tracks),
             str(missing),
             metadata.RenderDurationForDisplay(
@@ -125,8 +127,9 @@ PREFIX_SEP = "."
 class PlaylistData:
     """Encapsulates the server connection and the playlists fetched from it."""
 
-    def __init__(self, serv: client.Client):
-        self._server = serv
+    def __init__(self, server: client.Client):
+        self._server = server
+        self._currrent_epoch = -1
         self._folded_prefixes: set[str] = set()
         self._playlists: list[PLAYLIST] = []
         self._partitioned_playlists: list[list[PLAYLIST]] = []
@@ -149,10 +152,18 @@ class PlaylistData:
         else:
             self._folded_prefixes.update(all_foldable_prefixes)
 
-    def refresh(self) -> None:
+    def maybe_refresh(self) -> bool:
         """Re-fetch the list of playlist ids from the server."""
+        new_epoch = self._server.Epochs()["memberships"]
+        logging.info("Checking if playlists need refresh %s -> %s",
+                     self._currrent_epoch, new_epoch)
+        if new_epoch == self._currrent_epoch:
+            return False
+        logging.info("Refreshing playlists due to epoch change")
+        self._currrent_epoch = new_epoch
         self._playlists = [_Render(pl) for pl in self._server.PlaylistsList()]
         self._partitioned_playlists = _partition_playlists(self._playlists)
+        return True
 
     def get_all(self) -> list[PLAYLIST]:
         """Get all playlist ids starting from the given row, or None if out of range."""
@@ -202,7 +213,6 @@ class PlaylistBrowserScreen(textual.screen.Screen):
     HELP = "# Playlist Browser"
 
     BINDINGS = [
-        tui_util.NoShow("r", "refresh", "Refresh"),
         ("space", "fold", "(Un)Fold Entries"),
         ("a", "fold_all", "(Un)Fold All"),
         ("e", "rename", "Rename Playlist"),
@@ -224,7 +234,10 @@ class PlaylistBrowserScreen(textual.screen.Screen):
     def update_table(self, preserve_cursor: bool) -> None:
         if preserve_cursor:
             cursor_row = self._table.cursor_row
-            scroll_offset = self._table.scroll_offset
+            if cursor_row is None:
+                preserve_cursor = False
+            else:
+                scroll_offset = self._table.scroll_offset
         self._content = self.data.get_all()
         #
         self._table.clear()
@@ -254,11 +267,10 @@ class PlaylistBrowserScreen(textual.screen.Screen):
             col_key = dt.add_column(col_name, width=width)
         return dt
 
-    def action_refresh(self) -> None:
+    def _refresh(self) -> None:
         """Refresh the playlist browser."""
-        self.data.refresh()
-        self.update_table()
-        self.set_status("Updating table")
+        if self.data.maybe_refresh():
+            self.update_table(preserve_cursor=True)
 
     def action_fold(self) -> None:
         """Fold the entries in the playlist browser."""
@@ -300,13 +312,12 @@ class PlaylistBrowserScreen(textual.screen.Screen):
         yield textual.widgets.Label("Hello, World!", id="status")
         yield textual.widgets.Footer()
 
-    def on_mount(self) -> None:
-        logging.info("Playlist browser mounted")
-        self.data.refresh()
-        self.update_table(False)
+    def on_screen_resume(self) -> None:
+        logging.info("Playlist browser resumed")
+        self._refresh()
 
-    def on_ready(self) -> None:
-        logging.info("Playlist browser is ready")
+
+
 
     def set_status(self, message: str) -> None:
         self.query_one("#status", textual.widgets.Label).update(message)
@@ -339,9 +350,7 @@ class PlaylistBrowserScreen(textual.screen.Screen):
 
         def renamed(new_name: str | None) -> None:
             if new_name:
-
-                self.data.refresh()
-                self.update_table(True)
+                self._refresh()
                 self.set_status(f"Playlist renamed to {new_name}")
 
         self.app.push_screen(RenamePlaylistScreen(
@@ -350,8 +359,8 @@ class PlaylistBrowserScreen(textual.screen.Screen):
     def action_create_new_playlist(self) -> None:
         def created(name: str | None) -> None:
             if name is not None:
-                self.data.refresh()
-                self.update_table(True)
+                # a new (empty) playlist does not change membership, so force a refresh
+                self._refresh()
                 self.set_status(f"Playlist created: {name}")
 
         self.app.push_screen(RenamePlaylistScreen(
@@ -372,8 +381,7 @@ class PlaylistBrowserScreen(textual.screen.Screen):
                 logging.exception("Cannot delete playlist %s", pl)
                 self.set_status(f"Cannot delete playlist: {error}")
                 return
-            self.data.refresh()
-            self.update_table(True)
+            self._refresh()
             self.set_status(f"Playlist deleted: {pl}")
 
         self.app.push_screen(tui_util.ConfirmScreen(), confirmed)

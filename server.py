@@ -226,6 +226,7 @@ def delete_playlist(PLID: str):
 
 @app.route("/playlist/create/<PLID>", methods=["POST"])
 def create_playlist(PLID: str):
+    global gPlaylists, gLocks, gMembershipsEpoch
     if _is_bad_playlist_name(PLID):
         return error("invalid playlist name")
     with gMutex:
@@ -237,6 +238,8 @@ def create_playlist(PLID: str):
         except OSError as e:
             del gPlaylists[PLID]
             return error(f"failed to create playlist {PLID!r}: {e}", 500)
+        # debatable - since the playlist is empty, it may not affect memberships, but we increment the epoch anyway
+        gMembershipsEpoch += 1
         return flask.jsonify({"created": PLID})
 
 

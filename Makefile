@@ -25,7 +25,7 @@ TEST_SONG_CACHE=TestData/track_cache_test.json
 server_test:
 	rm -rf $(TMP_DIR_PLAYLIST) $(TMP_DIR_SONG)
 	mkdir -p $(TMP_DIR_PLAYLIST) $(TMP_DIR_SONG)
-	uv run --with flask,mutagen server.py $(TMP_DIR_PLAYLIST) $(TMP_DIR_SONG) $(TEST_SONG_CACHE) --port 5155 --skip_cache_update & \
+	uv run --with  glib,PyGObject,flask,mutagen server.py $(TMP_DIR_PLAYLIST) $(TMP_DIR_SONG) $(TEST_SONG_CACHE) --port 5155 --skip_cache_update & \
 	spid=$$!; \
 	trap "kill $$spid 2>/dev/null" EXIT; \
 	for i in $$(seq 1 50); do \
@@ -59,12 +59,12 @@ launch_player:
 
 
 launch_server:
-	uv run --offline --with flask,mutagen server.py /music/0_Playlist /music TestData/song_cache.json.gz --port 5000
+	uv run --offline --with glib,flask,mutagen server.py /music/0_Playlist /music TestData/song_cache.json.gz --port 5000
 
 
 
 launch_track_browser:
-	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./track_browser.py
+	uv run --offline --with glib,PyGObject,textual,textual_image,gst,PyGObject ./track_browser.py
 
 launch_track_browser_with_player:
 	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./track_browser_with_player.py
@@ -73,4 +73,4 @@ launch_alva:
 	uv run --offline --with glib,textual,textual_image,gst,PyGObject ./alva.py
 
 playlist_browser:
-	uv run --offline --with glib,textual,gst,PyGObject  ./playlist_browser.py 
+	uv run --offline --with glib,textual,gst,PyGObject  ./playlist_browser.py
