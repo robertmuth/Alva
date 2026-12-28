@@ -83,7 +83,7 @@ class SeekProgressBar(textual.widgets.ProgressBar):
     }
 
     SeekProgressBar {
-          height: 3;
+          height: 4;
     }
     """
 
@@ -99,7 +99,7 @@ class SeekProgressBar(textual.widgets.ProgressBar):
     def set_rms_values(self, point: list[float]) -> None:
         image = _ImageFromRmsValues(point)
         background_image = textual_image.renderable.Image(
-            image, width="100%", height=2)
+            image, width="100%", height=3)
         self._background_image.cleanup()
         self._background_image = background_image
         self.refresh()
@@ -141,8 +141,8 @@ class PlayerWidget(textual.widget.Widget):
 
     #cover {
         /* cells tend to have a 1:2 aspect ratio */
-        width: 8;
-        height: 4;
+        width: 10;
+        height: 5;
     }
     """
 
@@ -262,7 +262,9 @@ class PlayerWidget(textual.widget.Widget):
             points = _GetRmsValues(track.url)
             self._progress.set_rms_values(points)
             #
-            img = metadata_cache.LoadCoverArtDirectory(track.url)
+            img = metadata_cache.LoadCoverArtEmbedded(track.url)
+            if img is None:
+                img = metadata_cache.LoadCoverArtDirectory(track.url)
             if img is None:
                 img = EMPTY_PIL_IMAGE
             self._cover.image = img

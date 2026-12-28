@@ -4,10 +4,7 @@ import logging
 import os
 import re
 import sys
-import base64
-import binascii
 import io
-import struct
 import mutagen
 import mutagen.mp4
 import mutagen.easyid3
@@ -355,22 +352,6 @@ def ExtractMetadata(f, easy=False) -> metadata.TrackRecord | None:
     return out
 
 
-def _AsfPictureData(value: bytes) -> bytes:
-    if len(value) < 5:
-        raise ValueError("short ASF picture header")
-    size = struct.unpack_from("<I", value, 1)[0]
-    offset = 5
-    for _ in range(2):
-        while offset + 1 < len(value) and value[offset:offset + 2] != b"\0\0":
-            offset += 2
-        if offset + 1 >= len(value):
-            raise ValueError("unterminated ASF picture string")
-        offset += 2
-    if len(value) - offset < size:
-        raise ValueError("short ASF picture data")
-    return value[offset:offset + size]
-
-
 def _EmbeddedPictures(audio, track: str):
     for picture in getattr(audio, "pictures", []):
         yield picture.data
@@ -380,36 +361,7 @@ def _EmbeddedPictures(audio, track: str):
     if isinstance(tags, mutagen.id3.ID3):
         for picture in tags.getall("APIC"):
             yield picture.data
-    elif isinstance(tags, mutagen.mp4.MP4Tags):
-        yield from tags.get("covr", [])
-    elif isinstance(tags, mutagen.apev2.APEv2):
-        for key in ("Cover Art (Front)", "Cover Art (Back)"):
-            value = tags.get(key)
-            if isinstance(value, mutagen.apev2.APEBinaryValue):
-                _, separator, data = bytes(value).partition(b"\0")
-                if separator:
-                    yield data
-                else:
-                    logging.warning("Invalid APE picture in %s", track)
-    elif isinstance(tags, mutagen.asf.ASFTags):
-        for value in tags.get("WM/Picture", []):
-            try:
-                yield _AsfPictureData(value.value)
-            except (ValueError, struct.error) as err:
-                logging.warning("Invalid ASF picture in %s: %s", track, err)
-    else:
-        for value in tags.get("metadata_block_picture", []):
-            try:
-                yield mutagen.flac.Picture(base64.b64decode(value, validate=True)).data
-            except (binascii.Error, ValueError, struct.error, mutagen.MutagenError) as err:
-                logging.warning(
-                    "Invalid embedded picture in %s: %s", track, err)
-        for value in tags.get("coverart", []):
-            try:
-                yield base64.b64decode(value, validate=True)
-            except (binascii.Error, ValueError) as err:
-                logging.warning(
-                    "Invalid embedded picture in %s: %s", track, err)
+    return
 
 
 def LoadCoverArtEmbedded(track: str) -> PIL.Image.Image | None:
@@ -520,7 +472,12 @@ if __name__ == "__main__":
 
     all_files = FindAllTracks(sys.argv[2:])
     logging.info("Found %d track files", len(all_files))
-
+    # Embedded Cover Art Test
+    # for f in all_files:
+    #     x: PIL.Image.Image | None = LoadCoverArtEmbedded(f)
+    #     if x is not None:
+    #        print(f, x.size)
+    # exit(0)
     db_json_file = sys.argv[1] if len(sys.argv) > 1 else "db.json"
 
     logging.info("Using DB cache: %s", db_json_file)

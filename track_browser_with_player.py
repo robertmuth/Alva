@@ -49,7 +49,7 @@ def _MakeTrackParameters(filename: str, rec: list[Any], cortina_length: float | 
 class TrackBrowserWithPlayerScreen(textual.screen.Screen):
     DEFAULT_CSS = """
             #player {
-                height: 4;
+                height: 5;
             }
 
             #track-browser {
