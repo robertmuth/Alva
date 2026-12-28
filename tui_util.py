@@ -95,6 +95,8 @@ FIRST_COLUMN_KEY = "@"
 
 ACTIVE_COL_MARKER = "●"
 
+TRACK_ROWS_CLIPBOARD_TAG = "track_rows"
+
 
 class Clipboard:
     def __init__(self, server: client.Client) -> None:

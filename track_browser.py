@@ -28,7 +28,6 @@ import membership_widget
 import query_metainfo
 
 ROW_LIMIT = 2000000
-ROW_CLIPBOARD_TAG = "track_rows"
 
 USE_FAST_UPDATE_HACK = True
 
@@ -611,7 +610,7 @@ class TrackBrowser(textual.widget.Widget):
         if not selected:
             self.set_status("No rows selected")
             return 0
-        self._clipboard.set(ROW_CLIPBOARD_TAG, selected)
+        self._clipboard.set(tui_util.TRACK_ROWS_CLIPBOARD_TAG, selected)
         return len(selected)
 
     def action_copy_rows(self) -> None:
@@ -646,7 +645,7 @@ class TrackBrowser(textual.widget.Widget):
     def action_paste_rows(self) -> None:
         if not self._maybe_mark_dirty():
             return
-        new_tracks = self._clipboard.get(ROW_CLIPBOARD_TAG)
+        new_tracks = self._clipboard.get(tui_util.TRACK_ROWS_CLIPBOARD_TAG)
         if not new_tracks:
             self.set_status("Row clipboard is empty")
             return
