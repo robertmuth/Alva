@@ -261,7 +261,6 @@ class PlaylistBrowserScreen(textual.screen.Screen):
         dt: textual.widgets.DataTable = textual.widgets.DataTable(
             zebra_stripes=True, cursor_type="row", id="playlist_table")
 
-        dt.fixed_columns = 1
         dt.add_column("", width=1)
         for col_name, width in COLUMN_LAYOUT:
             col_key = dt.add_column(col_name, width=width)
