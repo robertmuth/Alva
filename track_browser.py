@@ -21,7 +21,6 @@ import bpm_widget
 import editor_widget
 import input_widget
 import metadata_dumper
-import query_metainfo
 import tui_util
 import layout
 import metadata
@@ -77,59 +76,70 @@ _FLAGS_TO_STRING: list[Any] = [
 
 
 class ActivePlaylist:
-    def __init__(self, name: str, pre_marked_tracks: set[str]) -> None:
-        self.name = name
-        self.lock = -1
-        # self.original_tracks = track
-        # self.current_tracks = track.copy()
-        self.pre_marked_tracks = pre_marked_tracks
-
-
-class DataProvider:
-    def __init__(self, server: client.Client, playlist=None) -> None:
+    def __init__(self, server: client.Client, name: str, pre_marked_tracks: set[str]) -> None:
         self._server = server
-        self._tracks: list[str] = []
-        self._memberships: dict[str, list[str]] = {}
-        self._db: dict[str, metadata.TrackRecord] = {}
-        self.playlist: str | None = playlist
-        self._playlist_lock = -1
+        self.playlist = name
+        self.lock = -1
+        self.pre_marked_tracks = pre_marked_tracks
+        self.original_tracks = tracks = self._server.PlaylistRead(
+            self.playlist)
+        self.current_tracks = tracks.copy()
 
     def is_writable(self) -> bool:
-        return self.playlist is None or self._playlist_lock != -1
+        return self.lock != -1
 
     def make_writable(self, force: bool) -> bool:
-        if self.playlist is None or self._playlist_lock != -1:
+        if self.lock != -1:
             logging.info("Playlist %s already writable", self.playlist)
             return True
 
         try:
             if force:
-                self._playlist_lock = self._server.PlaylistStealLock(
+                self.lock = self._server.PlaylistStealLock(
                     self.playlist)
             else:
-                self._playlist_lock = self._server.PlaylistLock(self.playlist)
+                self.lock = self._server.PlaylistLock(self.playlist)
             return True
         except Exception as ex:
             logging.error("Failed to make playlist writable: %s", str(ex))
             return False
 
     def cancel_writable(self) -> bool:
-        if self.playlist is None or self._playlist_lock == -1:
+        if self.playlist is None or self.lock == -1:
             return True
         try:
-            self._server.PlaylistUnlock(self.playlist, self._playlist_lock)
-            self._playlist_lock = -1
+            self._server.PlaylistUnlock(self.playlist, self.playlist_lock)
+            self.lock = -1
             return True
         except Exception as ex:
             logging.error("Failed to cancel writable: %s", str(ex))
             return False
 
-    def get_filtered_tracks(self, query: str) -> list[str]:
-        def track__iterator():
-            for track in self.get_unfiltered_tracks():
-                yield self.get_metadata_for_track(track)
+    def update_playlist(self, tracks: list[str]) -> bool:
+        if self.lock == -1:
+            logging.error("Cannot update playlist, not writable")
+            return False
+        try:
+            self._server.PlaylistUpdate(
+                self.playlist, self.lock, tracks)
+            return True
+        except Exception as ex:
+            logging.error("Failed to update playlist: %s", str(ex))
+            return False
 
-        return query_metainfo.QueryTracks(query, track__iterator())
+    def get_original_tracks(self) -> list[str]:
+        return self.original_tracks[:]
+
+
+class DataProvider:
+    def __init__(self, server: client.Client) -> None:
+        self._server = server
+        self._memberships: dict[str, list[str]] = {}
+        self._db: dict[str, metadata.TrackRecord] = {}
+        self.refresh_data()
+
+    def all_tracks(self) -> list[str]:
+        return list(self._db.keys())
 
     def get_total_duration_and_size(self, tracks: list[str]) -> tuple[datetime.timedelta, int]:
         total_duration = datetime.timedelta()
@@ -140,21 +150,6 @@ class DataProvider:
                 record[metadata.DURATION])
             total_size += record[metadata.FILE_SIZE]
         return total_duration, total_size
-
-    def update_playlist(self, tracks: list[str]) -> bool:
-        if self._playlist_lock == -1:
-            logging.error("Cannot update playlist, not writable")
-            return False
-        try:
-            self._server.PlaylistUpdate(
-                self.playlist, self._playlist_lock, tracks)
-            return True
-        except Exception as ex:
-            logging.error("Failed to update playlist: %s", str(ex))
-            return False
-
-    def get_unfiltered_tracks(self) -> list[str]:
-        return self._tracks
 
     def get_memberships_for_track(self, filename: str) -> list[str]:
         return list(self._memberships.get(filename, []))
@@ -178,13 +173,9 @@ class DataProvider:
         tracks = self._server.TracksRead([])
         self._db = {t[metadata.FILENAME]: t for t in tracks}
         self._memberships = self._server.MembershipsRead([])
-        if self.playlist is None:
-            self._tracks = [t[metadata.FILENAME] for t in tracks]
-        else:
-            self._tracks = self._server.PlaylistRead(self.playlist)
         elapsed = time.perf_counter() - start
         logging.info("Data refreshed, total tracks: %d - %s memberships, duration: %.6f seconds",
-                     len(self._tracks), len(self._memberships), elapsed)
+                     len(self._db), len(self._memberships), elapsed)
 
     def refresh_tracks(self, tracks: list[str]):
         updated = {t[metadata.FILENAME]: t
@@ -220,9 +211,6 @@ class DataProvider:
 
             out.append(metadata.RenderFieldForSort(record, index))
         return out
-
-    def get_playlist(self) -> str | None:
-        return self.playlist
 
 
 class MetadataScreen(textual.screen.ModalScreen):
@@ -341,7 +329,7 @@ class TrackBrowser(textual.widget.Widget):
         self._active_playlist = active_playlist
         self._clipboard = clipboard
         #
-        self._tracks = []
+        self._tracks: list[str] = []
         self._flags: list[int] = []
         self._row_keys: list[str] = []
         #
@@ -351,7 +339,7 @@ class TrackBrowser(textual.widget.Widget):
             query_db, placeholder="Enter filter expression", id="query-input")
         self._query_mode = textual.widgets.Select(
             [("Filter", "filter"), ("Mark", "mark"), ("Unmark", "unmark")],
-            value="mark" if self._data_provider.get_playlist() else "filter",
+            value="mark" if self._active_playlist else "filter",
             allow_blank=False, id="query-mode")
         self._header = textual.widgets.Label("", id="header")
         self._status = textual.widgets.Label("", id="status")
@@ -435,6 +423,16 @@ class TrackBrowser(textual.widget.Widget):
             return f"[b]#tracks:[/b] {num}  [b]duration:[/b] {dur_str}   [b]size:[/b] {size_str}MB"
         return f"  (marked: {num}  {dur_str}  {size_str}MB)"
 
+    def _get_state(self) -> str:
+        if not self._active_playlist:
+            return "  "
+        elif not self._active_playlist.is_writable():
+            return "🔒"
+        elif self._rows_have_changed:
+            return "⚠️"
+        else:
+            return "  "
+
     def _update_header(self) -> None:
         stats = self._render_stats_for_track(self._tracks, verbose=True)
         marked_tracks = [t for t, f in zip(
@@ -444,16 +442,8 @@ class TrackBrowser(textual.widget.Widget):
             pass
         marked_stats = self._render_stats_for_track(
             marked_tracks, verbose=False)
-        state = "🔒"
-        if self._data_provider.is_writable():
-            if self._rows_have_changed:
-                state = "⚠️"
-            else:
-                # the icons are double wide
-                state = "  "
-        pl = self._data_provider.get_playlist()
-        if not pl:
-            pl = "ALL TRACKS"
+        state = self._get_state()
+        pl = self._active_playlist.playlist if self._active_playlist else "ALL TRACKS"
         m = f"{state} [b]{pl}[/b]: {stats} {marked_stats}"
         logging.info("Updating header: %s", m)
         self._header.update(m)
@@ -524,8 +514,12 @@ class TrackBrowser(textual.widget.Widget):
     # ======================================================================
 
     def on_mount(self) -> None:
-        logging.info("TrackBrowser: on_mount")
-        self._refresh_data()
+        if self._active_playlist:
+            tracks = self._active_playlist.get_original_tracks()
+        else:
+            tracks = self._data_provider.all_tracks()
+        logging.info("TrackBrowser: on_mount %d tracks", len(tracks))
+        self._install_tracks(tracks)
         if self._active_playlist:
             self._mark_tracks(self._active_playlist.pre_marked_tracks)
 
@@ -590,7 +584,9 @@ class TrackBrowser(textual.widget.Widget):
         del self._table._data[row_key]
 
     def _maybe_mark_dirty(self) -> bool:
-        if not self._data_provider.is_writable():
+        if not self._active_playlist:
+            return True
+        if not self._active_playlist.is_writable():
             self.set_status("Playlist is read-only")
             return False
         self._rows_have_changed = True
@@ -743,16 +739,6 @@ class TrackBrowser(textual.widget.Widget):
 
     def action_resize_column_right(self) -> None:
         self._header_selection.resize_column(self._table, 1)
-
-    def _refresh_data(self) -> None:
-        """Refresh the playlist browser."""
-        start = time.perf_counter()
-        self._data_provider.refresh_data()
-        tracks = self._data_provider.get_unfiltered_tracks()[:ROW_LIMIT]
-        self._install_tracks(tracks)
-        elapsed = time.perf_counter()
-        logging.info(
-            "TrackBrowser refresh took %.3f seconds {%d tracks}", elapsed - start, len(tracks))
 
     def action_show_info(self) -> None:
         """Show the metadata of the file under the cursor."""
@@ -947,8 +933,11 @@ class TrackBrowser(textual.widget.Widget):
                 self.set_status(f"Query Error: {str(ex)}")
                 return
         else:
-            tracks = self._data_provider.get_unfiltered_tracks()[
-                :ROW_LIMIT]
+            if self._active_playlist:
+                tracks = self._active_playlist.get_original_tracks()[
+                    :ROW_LIMIT]
+            else:
+                tracks = self._data_provider.all_tracks()
 
         if mode == "mark":
             n = self._mark_tracks(set(tracks))
@@ -966,8 +955,10 @@ class TrackBrowser(textual.widget.Widget):
 
     def action_toggle_writable(self) -> None:
         """Toggle between writable and readonly mode."""
-        if not self._data_provider.is_writable():
-            if self._data_provider.make_writable(False):
+        if not self._active_playlist:
+            return
+        if not self._active_playlist.is_writable():
+            if self._active_playlist.make_writable(False):
                 self.set_status("Playlist unlocked")
                 self._update_header()
             else:
@@ -975,7 +966,7 @@ class TrackBrowser(textual.widget.Widget):
             return
 
         if not self._rows_have_changed:
-            if self._data_provider.cancel_writable():
+            if self._active_playlist.cancel_writable():
                 self.set_status("Playlist locked")
                 self._update_header()
             else:
@@ -984,11 +975,11 @@ class TrackBrowser(textual.widget.Widget):
 
         def _handle_confirm(res):
             if res:
-                self._data_provider.update_playlist(self._tracks)
+                self._active_playlist.update_playlist(self._tracks)
             else:
                 self._install_tracks(
-                    self._data_provider.get_unfiltered_tracks()[:ROW_LIMIT])
-            self._data_provider.cancel_writable()
+                    self._active_playlist.get_original_tracks())
+            self._active_playlist.cancel_writable()
             self._rows_have_changed = False
             self._update_header()
 
@@ -997,14 +988,16 @@ class TrackBrowser(textual.widget.Widget):
 
     # called by subclass
     def clean_exit_check(self):
+        if not self._active_playlist:
+            return
         logging.info("Performing clean exit check dirty: %s",
                      self._rows_have_changed)
-        if self._data_provider.is_writable():
+        if self._active_playlist.is_writable():
             if self._rows_have_changed:
                 def _handle_confirm(res):
                     if res:
-                        self._data_provider.update_playlist(self._tracks)
-                    self._data_provider.cancel_writable()
+                        self._active_playlist.update_playlist(self._tracks)
+                    self._active_playlist.cancel_writable()
                 self.app.push_screen(tui_util.ConfirmScreen("Save playlist changes?"),
                                      _handle_confirm)
 

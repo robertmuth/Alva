@@ -151,7 +151,7 @@ class App(textual.app.App):
     def on_open_member_playlist(self, message: membership_widget.OpenMemberPlaylist) -> None:
         logging.info("Opening member playlist: %s, track: %s",
                      message.playlist, message.track)
-        active_playlist = track_browser.ActivePlaylist(message.playlist,
+        active_playlist = track_browser.ActivePlaylist(gServer, message.playlist,
                                                        {message.track})
         dp = track_browser.DataProvider(gServer)
         dp.playlist = message.playlist
@@ -163,10 +163,9 @@ class App(textual.app.App):
         logging.info("Opening playlist: %s", message.playlist)
         pl = message.playlist
         if pl == metadata.PSEUDO_PLAYLIST:
-            pl = None
             active_playlist = None
         else:
-            active_playlist = track_browser.ActivePlaylist(pl, set())
+            active_playlist = track_browser.ActivePlaylist(gServer, pl, set())
 
         gDataProvider.playlist = pl
         # gDataProvider.refresh_data()
