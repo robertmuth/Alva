@@ -25,6 +25,7 @@ import tui_util
 import layout
 import metadata
 import membership_widget
+import query_metainfo
 
 ROW_LIMIT = 2000000
 ROW_CLIPBOARD_TAG = "track_rows"
@@ -108,7 +109,7 @@ class ActivePlaylist:
         if self.playlist is None or self.lock == -1:
             return True
         try:
-            self._server.PlaylistUnlock(self.playlist, self.playlist_lock)
+            self._server.PlaylistUnlock(self.playlist, self.lock)
             self.lock = -1
             return True
         except Exception as ex:
@@ -280,7 +281,7 @@ class TrackBrowser(textual.widget.Widget):
         ("i", "show_info", "Info"),
         ("e", "edit_metadata", "Edit Metadata"),
         ("E", "edit_marked_metadata", "Edit Marked Metadata"),
-        ("D", "delete_marked_tracks", "Trash Marked Tracks"),
+        ("D", "delete_track", "Trash Marked Tracks"),
         ("b", "measure_bpm", "Measure BPM"),
         ("w", "toggle_writable", "Toggle Read/Write"),
         ("l", "list_membership", "List Membership"),
@@ -807,14 +808,15 @@ class TrackBrowser(textual.widget.Widget):
         self._row_keys = []
         self._delete_and_recreate_all_rows()
 
-    def action_delete_marked_tracks(self) -> None:
-        del_tracks = [track for track, flags in zip(self._tracks, self._flags)
-                      if flags & FLAG_MARKED]
-        if not del_tracks:
-            self.set_status("No marked tracks to delete")
-            return
+    def action_delete_track(self) -> None:
+        index = self.get_current_index()
 
-        if self._data_provider.get_playlist() is not None:
+        if index is None:
+            self.set_status("No tracks to delete")
+            return
+        del_track = self._tracks[index]
+
+        if self._active_playlist is not None:
             self.set_status(
                 "Deleting tracks is only possible in all tracks view")
             return
@@ -823,16 +825,20 @@ class TrackBrowser(textual.widget.Widget):
             if not confirmed:
                 return
             try:
-                self._data_provider.delete_tracks(del_tracks)
+                self._data_provider.delete_tracks([del_track])
             except (client.ClientError, OSError) as error:
-                logging.exception("Cannot delete marked tracks")
-                self.set_status(f"Cannot delete tracks: {error}")
+                logging.exception("Cannot delete track")
+                self.set_status(f"Cannot delete track: {error}")
                 return
-            tracks, flags, row_keys = self._get_not_selected_triples()
+            tracks, flags, row_keys = [], [], []
+            for t, f, r in zip(self._tracks, self._flags, self._row_keys):
+                if t != del_track:
+                    tracks.append(t)
+                    flags.append(f)
+                    row_keys.append(r)
+                else:
+                    self._remove_row(r)
             if USE_FAST_UPDATE_HACK:
-                for f, r in zip(self._flags, self._row_keys):
-                    if f & FLAG_MARKED:
-                        self._remove_row(r)
                 self._tracks = tracks
                 self._flags = flags
                 self._row_keys = row_keys
@@ -842,11 +848,11 @@ class TrackBrowser(textual.widget.Widget):
                 self._tracks = tracks
                 self._flags = flags
                 self._delete_and_recreate_all_rows()
-            self.set_status(f"Moved {len(del_tracks)} tracks to trash")
+            self.set_status(f"Trashed {del_track}")
 
         self.app.push_screen(
             tui_util.ConfirmScreen(
-                f"Move {len(del_tracks)} marked tracks to trash?"),
+                f"Trash {del_track}?"),
             _handle_confirm)
 
     def action_measure_bpm(self) -> None:
@@ -922,22 +928,27 @@ class TrackBrowser(textual.widget.Widget):
         """Filter the tracks based on the query input"""
         query = self._query_input.get_input()
         mode = self._query_mode.value
+        if self._active_playlist:
+            tracks = self._tracks
+        else:
+            tracks = self._data_provider.all_tracks()
         if query:
+            logging.info("Filtering %d tracks with query: %s", len(tracks), query)
             try:
                 start = time.perf_counter()
-                tracks = self._data_provider.get_filtered_tracks(query)
+                def track__iterator():
+                    gm = self._data_provider.get_metadata_for_track
+                    for t in tracks:
+                        yield gm(t)
+
+                tracks = query_metainfo.QueryTracks(query, track__iterator())
                 elapsed = time.perf_counter() - start
                 self._query_input.record_good_query(query)
             except Exception as ex:
                 logging.exception("Error while filtering tracks")
                 self.set_status(f"Query Error: {str(ex)}")
                 return
-        else:
-            if self._active_playlist:
-                tracks = self._active_playlist.get_original_tracks()[
-                    :ROW_LIMIT]
-            else:
-                tracks = self._data_provider.all_tracks()
+
 
         if mode == "mark":
             n = self._mark_tracks(set(tracks))
