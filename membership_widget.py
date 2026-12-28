@@ -19,7 +19,6 @@ class MembershipScreen(textual.screen.ModalScreen):
     BINDINGS = [
         ("escape", "quit", "Close"),
         ("l", "quit", "Close"),
-        ("space", "open_playlist", "Open Playlist")
     ]
 
     DEFAULT_CSS = """
@@ -49,7 +48,7 @@ class MembershipScreen(textual.screen.ModalScreen):
         for playlist in self._playlists:
             table.add_row(playlist)
 
-    def action_open_playlist(self) -> None:
+    def on_data_table_row_selected(self, _event: textual.widgets.DataTable.RowSelected) -> None:
         table = self.query_one(textual.widgets.DataTable)
         if table.cursor_row is not None:
             playlist = self._playlists[table.cursor_row]
