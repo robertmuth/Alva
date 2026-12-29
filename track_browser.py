@@ -181,6 +181,7 @@ class DataProvider:
         updated = {t[metadata.FILENAME]: t
                    for t in self._server.TracksReadUncached(tracks)}
         self._db.update(updated)
+        logging.info("Tracks refreshed: %d", len(updated))
 
     def get_row_cells(self, track: str, column_list: list[int]) -> list[str]:
         record = self.get_metadata_for_track(track)
@@ -280,7 +281,9 @@ class TrackBrowser(textual.widget.Widget):
         ("i", "show_info", "Info"),
         ("e", "edit_metadata", "Edit Metadata"),
         ("E", "edit_marked_metadata", "Edit Marked Metadata"),
-        ("D", "delete_track", "Trash Marked Tracks"),
+        tui_util.NoShow("p", "purge_track", "Purge Current Tracks"),
+        tui_util.NoShow("control+p", "purge_marked_track",
+                        "Purge Marked Tracks"),
         ("b", "measure_bpm", "Measure BPM"),
         ("w", "toggle_writable", "Toggle Read/Write"),
         ("l", "list_membership", "List Membership"),
@@ -288,8 +291,8 @@ class TrackBrowser(textual.widget.Widget):
         tui_util.NoShow("W", "force_writable", "Force Writable"),
         #
         tui_util.NoShow("space", "toggle_selected", "(Un)Select Row"),
-        tui_util.NoShow("ctrl+c", "copy_rows", "Copy Rows"),
-        tui_util.NoShow("ctrl+x", "cut_rows", "Cut Rows"),
+        tui_util.NoShow("ctrl+c", "copy_marked_rows", "Copy Marked Rows"),
+        tui_util.NoShow("ctrl+x", "cut_marked_rows", "Cut Marked Rows"),
         tui_util.NoShow("ctrl+v", "paste_rows", "Paste Rows"),
         tui_util.NoShow("ctrl+a", "mark_unmark_all", "(Un)mark All"),
         tui_util.NoShow("shift+up", "move_row_up", "Move Row Up"),
@@ -807,31 +810,36 @@ class TrackBrowser(textual.widget.Widget):
         self._row_keys = []
         self._delete_and_recreate_all_rows()
 
-    def action_delete_track(self) -> None:
-        index = self.get_current_index()
+    def _get_current_or_marked_tracks(self, current: bool) -> set[str]:
+        if current:
+            index = self.get_current_index()
+            if index is None:
+                return set()
+            return {self._tracks[index]}
+        return {t for t, f in zip(self._tracks, self._flags) if f & FLAG_MARKED}
 
-        if index is None:
-            self.set_status("No tracks to delete")
+    def _generic_purge_tracks(self, current: bool) -> None:
+        purge_tracks = self._get_current_or_marked_tracks(current)
+        if not tracks:
             return
-        del_track = self._tracks[index]
 
         if self._active_playlist is not None:
             self.set_status(
-                "Deleting tracks is only possible in all tracks view")
+                "Purging tracks is only possible in all tracks view")
             return
 
-        def _handle_confirm(confirmed: bool | None) -> None:
+        def _confirm(confirmed: bool | None) -> None:
             if not confirmed:
                 return
             try:
-                self._data_provider.delete_tracks([del_track])
+                self._data_provider.delete_tracks(list(purge_tracks))
             except (client.ClientError, OSError) as error:
                 logging.exception("Cannot delete track")
                 self.set_status(f"Cannot delete track: {error}")
                 return
             tracks, flags, row_keys = [], [], []
             for t, f, r in zip(self._tracks, self._flags, self._row_keys):
-                if t != del_track:
+                if t not in purge_tracks:
                     tracks.append(t)
                     flags.append(f)
                     row_keys.append(r)
@@ -847,12 +855,18 @@ class TrackBrowser(textual.widget.Widget):
                 self._tracks = tracks
                 self._flags = flags
                 self._delete_and_recreate_all_rows()
-            self.set_status(f"Trashed {del_track}")
+            self.set_status(f"Trashed {len(tracks)}")
 
+        m = str(purge_tracks) if len(purge_tracks) == 1 else f"{len(purge_tracks)} tracks"
         self.app.push_screen(
-            tui_util.ConfirmScreen(
-                f"Trash {del_track}?"),
-            _handle_confirm)
+            tui_util.ConfirmScreen(f"Trash {m}?"), _confirm)
+
+    def action_purge_track(self) -> None:
+        self._generic_purge_tracks(True)
+
+    def action_purge_marked_tracks(self) -> None:
+        self._generic_purge_tracks(False)
+
 
     def action_measure_bpm(self) -> None:
         filename, flags, row_key = self.get_row(self.get_current_index())
@@ -932,9 +946,11 @@ class TrackBrowser(textual.widget.Widget):
         else:
             tracks = self._data_provider.all_tracks()
         if query:
-            logging.info("Filtering %d tracks with query: %s", len(tracks), query)
+            logging.info("Filtering %d tracks with query: %s",
+                         len(tracks), query)
             try:
                 start = time.perf_counter()
+
                 def track__iterator():
                     gm = self._data_provider.get_metadata_for_track
                     for t in tracks:
@@ -947,7 +963,6 @@ class TrackBrowser(textual.widget.Widget):
                 logging.exception("Error while filtering tracks")
                 self.set_status(f"Query Error: {str(ex)}")
                 return
-
 
         if mode == "mark":
             n = self._mark_tracks(set(tracks))
