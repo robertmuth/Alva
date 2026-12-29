@@ -357,6 +357,11 @@ class TrackBrowser(textual.widget.Widget):
         #
         self._rows_have_changed = False
         self._populate_table_with_columns()
+        #
+        if self._active_playlist:
+            self._tracks = self._active_playlist.get_original_tracks()
+        else:
+            self._tracks = self._data_provider.all_tracks()
 
     def compose(self) -> textual.app.ComposeResult:
         """Yield the query controls and child DataTable that renders the browser rows."""
@@ -521,14 +526,14 @@ class TrackBrowser(textual.widget.Widget):
     # ======================================================================
 
     def on_mount(self) -> None:
-        if self._active_playlist:
-            tracks = self._active_playlist.get_original_tracks()
-        else:
-            tracks = self._data_provider.all_tracks()
-        logging.info("TrackBrowser: on_mount %d tracks", len(tracks))
-        self._install_tracks(tracks)
-        if self._active_playlist:
-            self._mark_tracks(self._active_playlist.pre_marked_tracks)
+        logging.info("TrackBrowser: on_screen_resume")
+        if len(self._tracks) != len(self._flags):
+            # only happens at mount time
+            tracks = self._tracks
+            logging.info("TrackBrowser: on_mount %d tracks", len(tracks))
+            self._install_tracks(tracks)
+            if self._active_playlist:
+                self._mark_tracks(self._active_playlist.pre_marked_tracks)
 
     def on_data_table_header_selected(self, event: textual.widgets.DataTable.HeaderSelected) -> None:
         self._header_selection.header_selection(event)
@@ -615,7 +620,7 @@ class TrackBrowser(textual.widget.Widget):
             assert index is not None
             row_keys_del.add(self._row_keys[index])
         else:
-            for f,r in zip(self._flags, self._row_keys):
+            for f, r in zip(self._flags, self._row_keys):
                 if f & FLAG_MARKED:
                     row_keys_del.add(r)
         for t, f, r in zip(self._tracks, self._flags, self._row_keys):
@@ -650,7 +655,8 @@ class TrackBrowser(textual.widget.Widget):
         if n == 0:
             return
 
-        tracks, flags, row_keys, row_keys_del = self._get_not_selected_triples(use_current)
+        tracks, flags, row_keys, row_keys_del = self._get_not_selected_triples(
+            use_current)
         self._set_new_row_sequence(tracks, flags, row_keys, row_keys_del)
         self.set_status(f"Cut {n} rows")
 
@@ -659,7 +665,6 @@ class TrackBrowser(textual.widget.Widget):
 
     def action_cut_row(self) -> None:
         self._cut_rows_generic(True)
-
 
     def action_paste_rows(self) -> None:
         if not self._maybe_mark_dirty():
@@ -763,7 +768,11 @@ class TrackBrowser(textual.widget.Widget):
 
     def action_list_membership(self) -> None:
         """Show the playlists containing the track under the cursor."""
-        filename, _, _ = self.get_row(self.get_current_index())
+        index = self.get_current_index()
+        if index is None:
+            self.set_status("No row under cursor")
+            return
+        filename, _, _ = self.get_row(index)
         if filename is None:
             self.set_status("No row under cursor")
             return
