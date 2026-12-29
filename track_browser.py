@@ -581,18 +581,10 @@ class TrackBrowser(textual.widget.Widget):
         sorted_tracks, sorted_flags, sorted_row_keys = list(
             sorted_tracks), list(sorted_flags), list(sorted_row_keys)
 
-        # Clear and rebuild table
         assert len(self._tracks) == len(sorted_tracks)
-        self._tracks = sorted_tracks
         assert len(self._flags) == len(sorted_flags)
-        self._flags = sorted_flags
-        if USE_FAST_UPDATE_HACK:
-            assert len(self._row_keys) == len(
-                sorted_row_keys), f"Expected {len(self._row_keys)} row keys, got {len(sorted_row_keys)}"
-            self._row_keys = sorted_row_keys
-            self._force_new_table_row_order()
-        else:
-            self._delete_and_recreate_all_rows()
+        self._set_new_row_sequence(
+            sorted_tracks, sorted_flags, sorted_row_keys, set())
 
     def _remove_row(self, row_key):
         # Prevent the removed cells from triggering dimension updates
@@ -654,27 +646,27 @@ class TrackBrowser(textual.widget.Widget):
         if not new_tracks:
             self.set_status("Row clipboard is empty")
             return
-        new_flags = [1] * len(new_tracks)
+
+        row = self.get_current_index()
+        index = row + 1 if row is not None else len(self._tracks)
+        tracks = self._tracks[:index] + new_tracks + self._tracks[index:]
+        flags = self._flags[:index] + \
+            ([1] * len(new_tracks)) + self._flags[index:]
+        # we need to create the new rows in USE_FAST_UPDATE_HACK mode before we can reorder them
         if USE_FAST_UPDATE_HACK:
             new_row_keys = []
             ids = self._header_selection.get_col_ids()
-            for t, f in zip(new_tracks, new_flags):
-                flag_str = _FLAGS_TO_STRING[f]
+            for t in new_tracks:
+                flag_str = _FLAGS_TO_STRING[1]
                 rest_row = self._data_provider.get_row_cells(t, ids)
                 row_key = self._table.add_row(flag_str, *rest_row)
                 new_row_keys.append(row_key)
-        row = self.get_current_index()
-        index = row + 1 if row is not None else len(self._tracks)
-        self._tracks = self._tracks[:index] + new_tracks + self._tracks[index:]
-        self._flags = self._flags[:index] + new_flags + self._flags[index:]
-        if USE_FAST_UPDATE_HACK:
-            self._row_keys = self._row_keys[:index] + \
+            row_keys = self._row_keys[:index] + \
                 new_row_keys + self._row_keys[index:]
-            self._force_new_table_row_order()
-            self._update_header()
         else:
-            self._delete_and_recreate_all_rows()
+            row_keys = []
 
+        self._set_new_row_sequence(tracks, flags, row_keys, set())
         self.set_status(f"Pasted {len(new_tracks)} rows")
 
     def action_sort(self):
@@ -832,23 +824,16 @@ class TrackBrowser(textual.widget.Widget):
                 self.set_status(f"Cannot delete track: {error}")
                 return
             tracks, flags, row_keys = [], [], []
+            row_keys_del = []
             for t, f, r in zip(self._tracks, self._flags, self._row_keys):
                 if t not in purge_tracks:
                     tracks.append(t)
                     flags.append(f)
                     row_keys.append(r)
                 else:
-                    self._remove_row(r)
-            if USE_FAST_UPDATE_HACK:
-                self._tracks = tracks
-                self._flags = flags
-                self._row_keys = row_keys
-                self._force_new_table_row_order()
-                self._update_header()
-            else:
-                self._tracks = tracks
-                self._flags = flags
-                self._delete_and_recreate_all_rows()
+                    row_keys_del.append(r)
+            self._set_new_row_sequence(
+                self._tracks, self._flags, self._row_keys, set(row_keys_del))
             self.set_status(f"Trashed {len(tracks)}")
 
         m = str(purge_tracks) if len(
