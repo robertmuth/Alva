@@ -279,18 +279,20 @@ class TrackBrowser(textual.widget.Widget):
         ("s", "sort", "Sort Rows"),
         ("f", "filter", "Filter Rows"),
         ("i", "show_info", "Info"),
-        ("e", "edit_metadata", "Edit Metadata"),
-        ("E", "edit_marked_metadata", "Edit Marked Metadata"),
-        tui_util.NoShow("p", "purge_track", "Purge Current Tracks"),
-        tui_util.NoShow("control+p", "purge_marked_track",
-                        "Purge Marked Tracks"),
+        ("e", "edit_metadata_track", "Edit Metadata"),
+        ("control+e", "edit_metadata_marked_tracks", "Edit Marked Metadata"),
+
         ("b", "measure_bpm", "Measure BPM"),
         ("w", "toggle_writable", "Toggle Read/Write"),
-        ("l", "list_membership", "List Membership"),
-        tui_util.NoShow("c", "edit_column_layout", "Edit Column Layout"),
+        ("m", "list_membership", "List Membership"),
+        tui_util.NoShow("l", "edit_column_layout", "Edit Column Layout"),
         tui_util.NoShow("W", "force_writable", "Force Writable"),
         #
         tui_util.NoShow("space", "toggle_selected", "(Un)Select Row"),
+        tui_util.NoShow("p", "purge_track", "Purge Current Tracks"),
+        tui_util.NoShow("control+p", "purge_marked_track",
+                        "Purge Marked Tracks"),
+        tui_util.NoShow("c", "copy_row", "Copy Row"),
         tui_util.NoShow("ctrl+c", "copy_marked_rows", "Copy Marked Rows"),
         tui_util.NoShow("ctrl+x", "cut_marked_rows", "Cut Marked Rows"),
         tui_util.NoShow("ctrl+v", "paste_rows", "Paste Rows"),
@@ -613,9 +615,8 @@ class TrackBrowser(textual.widget.Widget):
             track, flags, row_keys = [], [], []
         return list(track), list(flags), list(row_keys)
 
-    def _cut_copy_shared(self) -> int:
-        selected = [t for t, f in zip(
-            self._tracks, self._flags) if f & FLAG_MARKED]
+    def _cut_copy_shared(self, use_current: bool) -> int:
+        selected = self._get_current_or_marked_tracks(use_current)
         if not selected:
             self.set_status("No rows selected")
             return 0
@@ -623,14 +624,19 @@ class TrackBrowser(textual.widget.Widget):
         return len(selected)
 
     def action_copy_marked_rows(self) -> None:
-        n = self._cut_copy_shared()
+        n = self._cut_copy_shared(False)
+        if n:
+            self.set_status(f"Copied {n} rows")
+
+    def action_copy_row(self) -> None:
+        n = self._cut_copy_shared(True)
         if n:
             self.set_status(f"Copied {n} rows")
 
     def action_cut_marked_rows(self) -> None:
         if not self._maybe_mark_dirty():
             return
-        n = self._cut_copy_shared()
+        n = self._cut_copy_shared(False)
         if n == 0:
             return
 
@@ -768,7 +774,7 @@ class TrackBrowser(textual.widget.Widget):
                     self._update_one_row(track, flags, row_key)
         self.app.push_screen(editor, _screen_closed)
 
-    def action_edit_metadata(self) -> None:
+    def action_edit_metadata_track(self) -> None:
         index = self.get_current_index()
         if index is None:
             self.set_status("No files to edit")
@@ -776,7 +782,7 @@ class TrackBrowser(textual.widget.Widget):
         filename, _, _ = self.get_row(index)
         self._generic_edit_metadata(set([filename]))
 
-    def action_edit_marked_metadata(self) -> None:
+    def action_edit_metadata_marked_tracks(self) -> None:
         filenames = set(self._tracks[i]
                         for i, flags in enumerate(self._flags) if flags & FLAG_MARKED)
 
@@ -796,16 +802,16 @@ class TrackBrowser(textual.widget.Widget):
         self._row_keys = []
         self._delete_and_recreate_all_rows()
 
-    def _get_current_or_marked_tracks(self, current: bool) -> set[str]:
-        if current:
+    def _get_current_or_marked_tracks(self, use_current: bool) -> list[str]:
+        if use_current:
             index = self.get_current_index()
             if index is None:
-                return set()
-            return {self._tracks[index]}
-        return {t for t, f in zip(self._tracks, self._flags) if f & FLAG_MARKED}
+                return []
+            return [self._tracks[index]]
+        return [t for t, f in zip(self._tracks, self._flags) if f & FLAG_MARKED]
 
-    def _generic_purge_tracks(self, current: bool) -> None:
-        purge_tracks = self._get_current_or_marked_tracks(current)
+    def _generic_purge_tracks(self, use_current: bool) -> None:
+        purge_tracks = set(self._get_current_or_marked_tracks(use_current))
         if not tracks:
             return
 
