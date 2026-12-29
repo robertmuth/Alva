@@ -284,9 +284,10 @@ class TrackBrowser(textual.widget.Widget):
 
         ("b", "measure_bpm", "Measure BPM"),
         ("w", "toggle_writable", "Toggle Read/Write"),
+        tui_util.NoShow("W", "force_writable", "Force Writable"),
+
         ("m", "list_membership", "List Membership"),
         tui_util.NoShow("l", "edit_column_layout", "Edit Column Layout"),
-        tui_util.NoShow("W", "force_writable", "Force Writable"),
         #
         tui_util.NoShow("space", "toggle_selected", "(Un)Select Row"),
         tui_util.NoShow("p", "purge_track", "Purge Current Tracks"),
@@ -294,6 +295,7 @@ class TrackBrowser(textual.widget.Widget):
                         "Purge Marked Tracks"),
         tui_util.NoShow("c", "copy_row", "Copy Row"),
         tui_util.NoShow("ctrl+c", "copy_marked_rows", "Copy Marked Rows"),
+        tui_util.NoShow("x", "cut_row", "Cut Marked Rows"),
         tui_util.NoShow("ctrl+x", "cut_marked_rows", "Cut Marked Rows"),
         tui_util.NoShow("ctrl+v", "paste_rows", "Paste Rows"),
         tui_util.NoShow("ctrl+a", "mark_unmark_all", "(Un)mark All"),
@@ -605,15 +607,23 @@ class TrackBrowser(textual.widget.Widget):
 
     # ======================================================================
 
-    def _get_not_selected_triples(self):
-        remaining = [(track, flags, row_key) for track, flags, row_key in
-                     zip(self._tracks, self._flags, self._row_keys)
-                     if not flags & FLAG_MARKED]
-        if remaining:
-            track, flags, row_keys = zip(*remaining)
+    def _get_not_selected_triples(self, use_current: bool):
+        tracks, flags, row_keys, row_keys_del = [], [], [], set([])
+
+        if use_current:
+            index = self.get_current_index()
+            assert index is not None
+            row_keys_del.add(self._row_keys[index])
         else:
-            track, flags, row_keys = [], [], []
-        return list(track), list(flags), list(row_keys)
+            for f,r in zip(self._flags, self._row_keys):
+                if f & FLAG_MARKED:
+                    row_keys_del.add(r)
+        for t, f, r in zip(self._tracks, self._flags, self._row_keys):
+            if r not in row_keys_del:
+                tracks.append(t)
+                flags.append(f)
+                row_keys.append(r)
+        return tracks, flags, row_keys, row_keys_del
 
     def _cut_copy_shared(self, use_current: bool) -> int:
         selected = self._get_current_or_marked_tracks(use_current)
@@ -633,17 +643,23 @@ class TrackBrowser(textual.widget.Widget):
         if n:
             self.set_status(f"Copied {n} rows")
 
-    def action_cut_marked_rows(self) -> None:
+    def _cut_rows_generic(self, use_current: bool) -> None:
         if not self._maybe_mark_dirty():
             return
-        n = self._cut_copy_shared(False)
+        n = self._cut_copy_shared(use_current)
         if n == 0:
             return
 
-        tracks, flags, row_keys = self._get_not_selected_triples()
-        self._set_new_row_sequence(tracks, flags, row_keys, [r for f, r in zip(
-            self._flags, self._row_keys) if f & FLAG_MARKED])
+        tracks, flags, row_keys, row_keys_del = self._get_not_selected_triples(use_current)
+        self._set_new_row_sequence(tracks, flags, row_keys, row_keys_del)
         self.set_status(f"Cut {n} rows")
+
+    def action_cut_marked_rows(self) -> None:
+        self._cut_rows_generic(False)
+
+    def action_cut_row(self) -> None:
+        self._cut_rows_generic(True)
+
 
     def action_paste_rows(self) -> None:
         if not self._maybe_mark_dirty():
@@ -1014,10 +1030,10 @@ class TrackBrowser(textual.widget.Widget):
             else:
                 self._data_provider.cancel_writable()
 
-    def action_steal_lock(self) -> None:
+    def action_force_writable(self) -> None:
         """Steal the lock for the playlist."""
-        if not self._data_provider.is_writable():
-            if self._data_provider.make_writable(True):
+        if not self._active_playlist.is_writable():
+            if self._active_playlist.make_writable(True):
                 self.set_status("Playlist lock stolen")
                 self._update_header()
             else:
