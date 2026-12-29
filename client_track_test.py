@@ -124,11 +124,11 @@ def main() -> int:
 
     md = c.TracksRead(TRACKS_NOT_IN_DB)
     check("metadata returns lists", isinstance(md, list), True)
-    check("metadata len ok", len(md), 0)
+    check("metadata len ok", len(md), 0+1)
 
     memberships = c.MembershipsRead(TRACKS_NOT_IN_DB)
-    check("ratings returns lists", isinstance(memberships, dict), True)
-    check("ratings len ok", len(memberships), 0)
+    check("ratings returns lists", isinstance(memberships, list), True)
+    check("ratings len ok", len(memberships), 0+1)
 
     c.PlaylistCreate("test_playlist")
     lck = c.PlaylistLock("test_playlist")
@@ -140,11 +140,11 @@ def main() -> int:
 
     md = c.TracksRead(TRACKS_IN_DB)
     check("metadata returns lists", isinstance(md, list), True)
-    check("metadata len ok", len(md), len(TRACKS_IN_DB))
+    check("metadata len ok", len(md), len(TRACKS_IN_DB) + 1)
 
     memberships = c.MembershipsRead(TRACKS_IN_DB)
-    check("ratings returns lists", isinstance(memberships, dict), True)
-    check("ratings len ok", len(memberships), len(TRACKS_IN_DB))
+    check("ratings returns lists", isinstance(memberships, list), True)
+    check("ratings len ok", len(memberships), len(TRACKS_IN_DB) + 1)
 
     tag = "client_test_%d" % os.getpid()
     check_error("clipboard unknown tag", lambda: c.ClipboardGet(tag), 404)

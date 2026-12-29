@@ -135,6 +135,9 @@ TODO
             yield self._track_browser
         yield textual.widgets.Footer()
 
+    def on_screen_resume(self) -> None:
+        self._track_browser.refresh_table()
+
     def change_layout(self, layout: layout.Layout) -> None:
         self._track_browser.change_layout(layout)
 

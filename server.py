@@ -272,14 +272,14 @@ def list_playlists():
 
 @app.route("/tracks/read", methods=["POST"])
 def read_tracks():
-    global gTracks
+    global gTracks, gTracksEpoch
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
     with gMutex:
         if not tracks:
             tracks = gTracks.keys()
-        metadata_list = []
+        metadata_list = [gTracksEpoch]
         for t in tracks:
             if t in gTracks:
                 metadata_list.append(gTracks.get(t, None))
@@ -332,33 +332,33 @@ def read_tracks_uncached():
             tracks = list(gTracks.keys())
         changed = metadata_cache.BuildMetaDataCache(tracks)
         gTracks.update(changed)
+        gTracksEpoch += 1
 
-        metadata_list = []
+        metadata_list = [gTracksEpoch]
         for t in tracks:
             if t in gTracks:
                 metadata_list.append(gTracks.get(t, None))
             else:
                 logging.warning("Track %s not found in track database", t)
-        gTracksEpoch += 1
         return flask.jsonify(metadata_list)
 
 
 @app.route("/memberships/read", methods=["POST"])
 def read_memberships():
-    global gTracks, gMemberships
+    global gTracks, gMemberships, gMembershipsEpoch
     tracks = flask.request.get_json(silent=True)
     if not isinstance(tracks, list):
         return error("request body must be a JSON array of files")
     with gMutex:
         if not tracks:
             tracks = gTracks.keys()
-        memberships = {}
+        memberships = [gMembershipsEpoch]
         for t in tracks:
             m = gMemberships.get(t)
             if m:
-                memberships[t] = m
+                memberships.append([t] + m)
         logging.info("Found %d memberships out of %d",
-                     len(memberships), len(tracks))
+                     len(memberships) - 1, len(tracks))
         return flask.jsonify(memberships)
 
 

@@ -134,7 +134,9 @@ class ActivePlaylist:
 class DataProvider:
     def __init__(self, server: client.Client) -> None:
         self._server = server
+        self._memberships_epoch = -1
         self._memberships: dict[str, list[str]] = {}
+        self._db_epoch = -1
         self._db: dict[str, metadata.TrackRecord] = {}
         self.refresh_data()
 
@@ -168,18 +170,33 @@ class DataProvider:
             md[metadata.TITLE] = filename
         return md
 
-    def refresh_data(self):
+    def refresh_data(self) -> bool:
+        old_db_epoch = self._db_epoch
+        old_memberships_epoch = self._memberships_epoch
+        new_epoch = self._server.Epochs()
+        if new_epoch["tracks"] == old_db_epoch and new_epoch["memberships"] == old_memberships_epoch:
+            logging.info("No changes detected, skipping data refresh")
+            return False
         start = time.perf_counter()
+        #
         tracks = self._server.TracksRead([])
+        self._db_epoch = tracks.pop(0)
         self._db = {t[metadata.FILENAME]: t for t in tracks}
-        self._memberships = self._server.MembershipsRead([])
+        #
+        memberships = self._server.MembershipsRead([])
+        self._memberships_epoch = memberships.pop(0)
+        self._memberships = {t[0]: t[1:] for t in memberships}
+        #
         elapsed = time.perf_counter() - start
         logging.info("Data refreshed, total tracks: %d - %s memberships, duration: %.6f seconds",
-                     len(self._db), len(self._memberships), elapsed)
+                     len(self._db),
+                     len(self._memberships), elapsed)
+        return True
 
     def refresh_tracks(self, tracks: list[str]):
-        updated = {t[metadata.FILENAME]: t
-                   for t in self._server.TracksReadUncached(tracks)}
+        result = self._server.TracksReadUncached(tracks)
+        result.pop(0)  # Remove the epoch from the returned list
+        updated = {t[metadata.FILENAME]: t for t in result}
         self._db.update(updated)
         logging.info("Tracks refreshed: %d", len(updated))
 
@@ -525,8 +542,8 @@ class TrackBrowser(textual.widget.Widget):
                 self._flags[i] = new_flag
     # ======================================================================
 
-    def on_mount(self) -> None:
-        logging.info("TrackBrowser: on_screen_resume")
+    def refresh_table(self) -> None:
+        """plays the role of on_mount"""
         if len(self._tracks) != len(self._flags):
             # only happens at mount time
             tracks = self._tracks
@@ -534,6 +551,11 @@ class TrackBrowser(textual.widget.Widget):
             self._install_tracks(tracks)
             if self._active_playlist:
                 self._mark_tracks(self._active_playlist.pre_marked_tracks)
+            return
+
+        if self._data_provider.refresh_data():
+            for track, flags, row_key in zip(self._tracks, self._flags, self._row_keys):
+                self._update_one_row(track, flags, row_key)
 
     def on_data_table_header_selected(self, event: textual.widgets.DataTable.HeaderSelected) -> None:
         self._header_selection.header_selection(event)
@@ -1114,6 +1136,10 @@ if __name__ == "__main__":
                 tui_util.Clipboard(gServer), input_widget.QueryDB(gServer))
             yield self._track_browser
             yield textual.widgets.Footer()
+
+        def on_mount(self) -> None:
+            logging.info("TrackBrowserScreen mounted")
+            self._track_browser.refresh_table()
 
     class _App(textual.app.App):
         SCREENS = {
