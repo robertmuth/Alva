@@ -1,6 +1,26 @@
 # Alva - A TUI Music Player
 
+## Quickstart
 
+launch the server like so:
+
+`uv run --with  glib,PyGObject,flask,mutagen server.py PLAYLIST_DIR  MUSIC_DIR  METADATA_CACHE.gz`
+
+Where
+* `MUSIC_DIR` is the directory subtree with all your music tracks
+* `PLAYLIST_DIR` is the directory containg all your .m3u files
+* `METADATA_CACHE.gz` is a file that will hold the cached metadata to speed future launches.
+  The file must not exists.
+
+Two other files will be generated upon server exit:  `saved_queries.txt` and `saved_layouts.json`
+that hold the query history and the layout for the Track Browser Screen.
+
+
+Once the server is running - by default it is listening on localhost:5000 -- it is time bring up
+clients. Alva is designed for multiple clients to run simulataneously and for cut-and-pasting between
+different client window. Start a client like so:
+
+`uv run --offline --with glib,textual,textual_image,gst,PyGObject ./alva.py`
 
 ## Goals
 
@@ -46,7 +66,7 @@
   METADATA_CACHE.gz caches the metadata for all mucic tracks and will
   created/updated when necessary.
 
-  `uv run --with flask,mutagen server.py PLAYLIST_DIR  MUSIC_DIR METADATA_CACHE.gz`
+  `uv run --with  glib,PyGObject,flask,mutagen server.py PLAYLIST_DIR  MUSIC_DIR METADATA_CACHE.gz`
 
 * start a client (assumes localhost:5000):
 
