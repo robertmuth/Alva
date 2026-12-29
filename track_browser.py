@@ -544,6 +544,20 @@ class TrackBrowser(textual.widget.Widget):
         self._table._update_count += 1
         self._table.refresh()
 
+    def _set_new_row_sequence(self, tracks, flags, row_keys, row_key_del) -> None:
+        if USE_FAST_UPDATE_HACK:
+            for r in row_key_del:
+                self._remove_row(r)
+            self._tracks = tracks
+            self._flags = flags
+            self._row_keys = row_keys
+            self._force_new_table_row_order()
+            self._update_header()
+        else:
+            self._tracks = tracks
+            self._flags = flags
+            self._delete_and_recreate_all_rows()
+
     def _sort_generic(self, reverse: bool):
         field = self._header_selection.get_active_col_key()
         if not field:
@@ -616,12 +630,12 @@ class TrackBrowser(textual.widget.Widget):
         self._clipboard.set(tui_util.TRACK_ROWS_CLIPBOARD_TAG, selected)
         return len(selected)
 
-    def action_copy_rows(self) -> None:
+    def action_copy_marked_rows(self) -> None:
         n = self._cut_copy_shared()
         if n:
             self.set_status(f"Copied {n} rows")
 
-    def action_cut_rows(self) -> None:
+    def action_cut_marked_rows(self) -> None:
         if not self._maybe_mark_dirty():
             return
         n = self._cut_copy_shared()
@@ -629,20 +643,8 @@ class TrackBrowser(textual.widget.Widget):
             return
 
         tracks, flags, row_keys = self._get_not_selected_triples()
-
-        if USE_FAST_UPDATE_HACK:
-            for f, r in zip(self._flags, self._row_keys):
-                if f & FLAG_MARKED:
-                    self._remove_row(r)
-            self._tracks = tracks
-            self._flags = flags
-            self._row_keys = row_keys
-            self._force_new_table_row_order()
-            self._update_header()
-        else:
-            self._tracks = tracks
-            self._flags = flags
-            self._delete_and_recreate_all_rows()
+        self._set_new_row_sequence(tracks, flags, row_keys, [r for f, r in zip(
+            self._flags, self._row_keys) if f & FLAG_MARKED])
         self.set_status(f"Cut {n} rows")
 
     def action_paste_rows(self) -> None:
@@ -691,17 +693,13 @@ class TrackBrowser(textual.widget.Widget):
             return
         if not self._maybe_mark_dirty():
             return
-        self._tracks[current_row -
-                     1], self._tracks[current_row] = self._tracks[current_row], self._tracks[current_row - 1]
-        self._flags[current_row -
-                    1], self._flags[current_row] = self._flags[current_row], self._flags[current_row - 1]
-        if USE_FAST_UPDATE_HACK:
-            self._row_keys[current_row -
-                           1], self._row_keys[current_row] = self._row_keys[current_row], self._row_keys[current_row - 1]
-            self._force_new_table_row_order()
-            self._update_header()
-        else:
-            self._delete_and_recreate_all_rows()
+        t = self._tracks
+        t[current_row - 1], t[current_row] = t[current_row], t[current_row - 1]
+        f = self._flags
+        f[current_row - 1], f[current_row] = f[current_row], f[current_row - 1]
+        r = self._row_keys
+        r[current_row - 1], r[current_row] = r[current_row], r[current_row - 1]
+        self._set_new_row_sequence(t, f, r, set())
         self._table.action_cursor_up()
 
     def action_move_row_down(self) -> None:
@@ -711,17 +709,13 @@ class TrackBrowser(textual.widget.Widget):
             return
         if not self._maybe_mark_dirty():
             return
-        self._tracks[current_row +
-                     1], self._tracks[current_row] = self._tracks[current_row], self._tracks[current_row + 1]
-        self._flags[current_row +
-                    1], self._flags[current_row] = self._flags[current_row], self._flags[current_row + 1]
-        if USE_FAST_UPDATE_HACK:
-            self._row_keys[current_row +
-                           1], self._row_keys[current_row] = self._row_keys[current_row], self._row_keys[current_row + 1]
-            self._force_new_table_row_order()
-            self._update_header()
-        else:
-            self._delete_and_recreate_all_rows()
+        t = self._tracks
+        t[current_row + 1], t[current_row] = t[current_row], t[current_row + 1]
+        f = self._flags
+        f[current_row + 1], f[current_row] = f[current_row], f[current_row + 1]
+        r = self._row_keys
+        r[current_row + 1], r[current_row] = r[current_row], r[current_row + 1]
+        self._set_new_row_sequence(t, f, r, set())
         self._table.action_cursor_down()
 
     def action_move_column_right(self) -> None:
@@ -857,7 +851,8 @@ class TrackBrowser(textual.widget.Widget):
                 self._delete_and_recreate_all_rows()
             self.set_status(f"Trashed {len(tracks)}")
 
-        m = str(purge_tracks) if len(purge_tracks) == 1 else f"{len(purge_tracks)} tracks"
+        m = str(purge_tracks) if len(
+            purge_tracks) == 1 else f"{len(purge_tracks)} tracks"
         self.app.push_screen(
             tui_util.ConfirmScreen(f"Trash {m}?"), _confirm)
 
@@ -866,7 +861,6 @@ class TrackBrowser(textual.widget.Widget):
 
     def action_purge_marked_tracks(self) -> None:
         self._generic_purge_tracks(False)
-
 
     def action_measure_bpm(self) -> None:
         filename, flags, row_key = self.get_row(self.get_current_index())
