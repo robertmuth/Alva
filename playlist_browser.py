@@ -2,6 +2,7 @@
 """Playlist browser widget for managing playlists."""
 import logging
 import datetime
+import json
 import urllib.error
 from typing import Any
 #
@@ -188,6 +189,22 @@ class PlaylistData:
                 out.append([name, "    " + short_name] + list(pl[1:]))
         return out
 
+    def get_clipboard_tracks(self) -> list[PLAYLIST]:
+
+        tracks = tui_util.Clipboard(self._server).get(
+            tui_util.TRACK_ROWS_CLIPBOARD_TAG)
+        if not isinstance(tracks, list) or not all(isinstance(t, str) for t in tracks):
+            raise ValueError("Invalid row clipboard contents")
+        if not tracks:
+            raise ValueError("Row clipboard is empty")
+        return tracks
+
+    def append_to_playlist(self, playlist_id: str, tracks: list[str]) -> None:
+        lock = self._server.PlaylistLock(playlist_id)
+        current = self._server.PlaylistRead(playlist_id)
+        self._server.PlaylistUpdate(playlist_id, lock, current + tracks)
+        self._server.PlaylistUnlock(playlist_id, lock)
+
 
 class PlaylistBrowserScreen(textual.screen.Screen):
     """A Textual widget for browsing Playlist"""
@@ -210,7 +227,10 @@ class PlaylistBrowserScreen(textual.screen.Screen):
         }
         """
 
-    HELP = "# Playlist Browser"
+    HELP = """# Playlist Browser
+
+Press Ctrl+C to append tracks from the clipboard to the selected unlocked playlist.
+"""
 
     BINDINGS = [
         ("space", "fold", "(Un)Fold Entries"),
@@ -218,6 +238,7 @@ class PlaylistBrowserScreen(textual.screen.Screen):
         ("e", "rename", "Rename Playlist"),
         ("n", "create_new_playlist", "Create New Playlist"),
         ("d", "delete", "Delete Playlist"),
+        ("ctrl+v", "append_clipboard", "Append Clipboard"),
     ]
 
     def __init__(self, server: client.Client, **kwargs):
@@ -315,9 +336,6 @@ class PlaylistBrowserScreen(textual.screen.Screen):
         logging.info("Playlist browser resumed")
         self._refresh()
 
-
-
-
     def set_status(self, message: str) -> None:
         self.query_one("#status", textual.widgets.Label).update(message)
 
@@ -364,6 +382,28 @@ class PlaylistBrowserScreen(textual.screen.Screen):
 
         self.app.push_screen(RenamePlaylistScreen(
             self.data._server, None), created)
+
+    def action_append_clipboard(self) -> None:
+        pl = self._get_playlist_under_cursor()
+        if pl is None or pl == metadata.PSEUDO_PLAYLIST:
+            self.set_status("Select a playlist to append to")
+            return
+
+        try:
+            tracks = self.data.get_clipboard_tracks()
+        except Exception as error:
+            logging.exception("Cannot read row clipboard")
+            self.set_status(f"Cannot read row clipboard: {error}")
+            return
+
+        try:
+            self.data.append_to_playlist(pl, tracks)
+        except (client.ClientError, urllib.error.URLError, OSError) as error:
+            logging.exception("Cannot append clipboard to playlist %s", pl)
+            self.set_status(f"Cannot append clipboard to playlist: {error}")
+            return
+        self._refresh()
+        self.set_status(f"Appended {len(tracks)} tracks to {pl}")
 
     def action_delete(self) -> None:
         pl = self._get_playlist_under_cursor()
