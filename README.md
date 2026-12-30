@@ -9,8 +9,8 @@ launch the server like so:
 Where
 * `MUSIC_DIR` is the directory subtree with all your music tracks
 * `PLAYLIST_DIR` is the directory containg all your .m3u files
-* `METADATA_CACHE.gz` is a file that will hold the cached metadata to speed future launches.
-  The file must not exists.
+* `METADATA_CACHE.gz` is a file that will hold the cached metadata to speed up future launches.
+  The file will be generated if it does not exists.
 
 Two other files will be generated upon server exit:  `saved_queries.txt` and `saved_layouts.json`
 that hold the query history and the layout for the Track Browser Screen.
