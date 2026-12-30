@@ -1,5 +1,4 @@
 """Media player utilities for handling audio playback and RMS value extraction via GStreamer"""
-from gi.repository import Gst, GLib, GstPbutils, GstController
 from typing import Callable, Optional, Sequence
 
 
@@ -12,13 +11,15 @@ import gi
 gi.require_version('Gst', '1.0')
 gi.require_version('GstPbutils', '1.0')
 gi.require_version('GstController', '1.0')
+#
+from gi.repository import Gst, GLib, GstPbutils, GstController
 
 
 # Initialize GStreamer
 Gst.init(None)
 
 
-def GetTrackLengthNano(filename: str) -> int:
+def GetTrackLengthNano(filename: str) -> int | None:
     uri = Gst.filename_to_uri(filename)
     # Create a Discoverer with a 5-second timeout (in nanoseconds)
     discoverer = GstPbutils.Discoverer.new(5 * Gst.SECOND)
@@ -27,7 +28,10 @@ def GetTrackLengthNano(filename: str) -> int:
     info = discoverer.discover_uri(uri)
 
     # Duration is returned in nanoseconds; divide by Gst.SECOND for seconds
-    return info.get_duration()
+    duration = info.get_duration()
+    if duration <= 0 or duration == Gst.CLOCK_TIME_NONE:
+        return None
+    return duration
 
 
 _GST_RMS_COMMAND_TEMPLATE = """
@@ -160,21 +164,39 @@ def _StartPipelineGeneric(filename: str,
     return stop_pipeline
 
 
-def StartPipelineForRmsValues(filename: str,
-                              interval: int,
-                              values: list,
-                              condition: threading.Condition):
+def ExtractRmsValues(filename: str, num_intervals: int) -> list[float]:
+    nano_duration = GetTrackLengthNano(filename)
+    if nano_duration is None:
+        raise ValueError("Could not determine audio duration")
+    interval = nano_duration // num_intervals
+
+    condition = threading.Condition()
+
+    values = []
     _StartPipelineGeneric(filename, _GST_RMS_COMMAND_TEMPLATE %
                           interval, RmsElementHandler(values).handle_message, condition)
+    with condition:
+        condition.wait(timeout=2.0)
+    return values
 
 
-def StartPipelineForSpectrumValues(filename: str, interval: int, bands: int, values: list[list[float]], cond):
+def ExtractSpectrumValues(filename: str, num_intervals: int, bands: int) -> list[list[float]]:
     """Return magnitude values in dB for each time interval and frequency band."""
 
+    nano_duration = GetTrackLengthNano(filename)
+    if nano_duration is None:
+        raise ValueError("Could not determine audio duration")
+    interval = nano_duration // num_intervals
+
+    condition = threading.Condition()
+    values = []
     _StartPipelineGeneric(
         filename, _GST_SPECTRUM_COMMAND_TEMPLATE % (
             bands, SPECTRUM_MIN_DB, interval),
-        SpectrumElementHandler(values).handle_message, cond)
+        SpectrumElementHandler(values).handle_message, condition)
+    with condition:
+        condition.wait(timeout=2.0)
+    return values
 
 
 def _MakePipelineForMediaPlaying(event_logger: callable, tag_reporter: callable):

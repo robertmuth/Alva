@@ -24,6 +24,7 @@ import textual_image.widget
 import media_player
 import tui_util
 import metadata_cache
+import audio_analysis
 
 
 @dataclasses.dataclass
@@ -36,36 +37,6 @@ class TrackParameter:
 
 def clamp(val, min_val, max_val):
     return max(min_val, min(val, max_val))
-
-
-def _ImageFromRmsValues(values: list[float]) -> PIL.Image.Image:
-    image = PIL.Image.new("1", (len(values), 48), 0)
-    draw = PIL.ImageDraw.Draw(image)
-    max_value = max(values)
-    for x, value in enumerate(values):
-        # height = round(min(max(value, 0), 1) * image.height)
-        height = round(max(value, 0) / max_value * image.height)
-        middle = image.height // 2
-        if height:
-            draw.line((x, middle - height // 2, x,
-                      middle + height // 2 - 1), fill=1)
-    return image
-
-
-def _ExtractRmsValues(filename: str, interval_nano: int) -> list[float]:
-    condition = threading.Condition()
-    values: list[float] = []
-    pipeline = media_player.StartPipelineForRmsValues(
-        filename, interval_nano, values, condition)
-    with condition:
-        condition.wait(timeout=2.0)
-    return values
-
-
-def _GetRmsValues(filename: str) -> list[float]:
-    nano_duration = media_player.GetTrackLengthNano(filename)
-    interval = nano_duration // 1000
-    return _ExtractRmsValues(filename, interval)
 
 
 EMPTY_PIL_IMAGE = PIL.Image.new("RGB", (1, 1))
@@ -97,7 +68,7 @@ class SeekProgressBar(textual.widgets.ProgressBar):
         return self._background_image
 
     def set_rms_values(self, point: list[float]) -> None:
-        image = _ImageFromRmsValues(point)
+        image = audio_analysis.ImageFromRmsValues(point)
         background_image = textual_image.renderable.Image(
             image, width="100%", height=3)
         self._background_image.cleanup()
@@ -259,7 +230,7 @@ class PlayerWidget(textual.widget.Widget):
             self._current_track_description = track.description
             self._pipeline.play_url("file://" + os.path.abspath(track.url),
                                     track.range, track.envelope)
-            points = _GetRmsValues(track.url)
+            points = media_player.ExtractRmsValues(track.url, 1000)
             self._progress.set_rms_values(points)
             #
             img = metadata_cache.LoadCoverArtEmbedded(track.url)

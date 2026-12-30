@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental Audio waveform visualization widget."""
+"""Experimental audio waveform and spectrum visualization widget."""
 import PIL.Image
 import PIL.ImageDraw
 
@@ -12,6 +12,7 @@ from textual_image.widget import Image
 #
 
 import media_player
+import audio_analysis
 import time
 import threading
 
@@ -31,31 +32,23 @@ def _ImageFromRmsValues(values: list[float]) -> PIL.Image.Image:
 
 
 def MakeWaveform(filename) -> PIL.Image.Image:
-    condition = threading.Condition()
-
     print(f"Processing: {filename}")
     start = time.perf_counter()
-    nano_duration = media_player.GetTrackLengthNano(filename)
-    elapsed = time.perf_counter() - start
-    print(f"Elapsed time for track duration calculation: {elapsed}")
-    print(f"Track duration (nano): {nano_duration}")
-
-    interval = nano_duration // 1000
-
-    start = time.perf_counter()
-
-    values = []
-    pipeline = media_player.StartPipelineForRmsValues(
-        filename, interval, values, condition)
-    with condition:
-        condition.wait(timeout=2.0)
+    values = media_player.ExtractRmsValues(filename, 1000)
     elapsed = time.perf_counter() - start
     print(f"Elapsed time for pipeline execution: {elapsed}")
     print(len(values))
+    return audio_analysis.ImageFromRmsValues(values)
 
-    if not values:
-        raise ValueError("No waveform values were collected")
-    return _ImageFromRmsValues(values)
+
+def MakeSpectrum(filename) -> PIL.Image.Image:
+    """Render a spectrogram with time on the x-axis and frequency on the y-axis."""
+    start = time.perf_counter()
+    values = media_player.ExtractSpectrumValues(filename, 1000, 256)
+    elapsed = time.perf_counter() - start
+    print(f"Elapsed time for pipeline execution: {elapsed}")
+    print(len(values))
+    return audio_analysis.ImageFromSpectrumValues(values)
 
 
 EMPTY_PIL_IMAGE = PIL.Image.new("RGB", (1, 1))
@@ -84,7 +77,7 @@ class AudioToolApp(App[None]):
             self.notify("No more files", severity="warning")
             return
         filename = self.filenames.pop()
-        self._image.image = MakeWaveform(filename)
+        self._image.image = MakeSpectrum(filename)
 
 
 if __name__ == "__main__":
