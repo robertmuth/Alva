@@ -1,5 +1,6 @@
 """Media player utilities for handling audio playback and RMS value extraction via GStreamer"""
-from typing import Optional, Sequence
+from gi.repository import Gst, GLib, GstPbutils, GstController
+from typing import Callable, Optional, Sequence
 
 
 import math
@@ -11,7 +12,6 @@ import gi
 gi.require_version('Gst', '1.0')
 gi.require_version('GstPbutils', '1.0')
 gi.require_version('GstController', '1.0')
-from gi.repository import Gst, GLib, GstPbutils, GstController
 
 
 # Initialize GStreamer
@@ -30,7 +30,7 @@ def GetTrackLengthNano(filename: str) -> int:
     return info.get_duration()
 
 
-_GST_COMMAND_TEMPLATE = """
+_GST_RMS_COMMAND_TEMPLATE = """
 uridecodebin name=uridec
     ! audioconvert
     ! level name=audiolevel interval=%d post-messages=true
@@ -38,22 +38,71 @@ uridecodebin name=uridec
 """
 
 
-def StartPipelineForRmsValues(filename: str,
-                              interval: int,
-                              rms_values: list, condition: threading.Condition):
+SPECTRUM_MIN_DB = -80
+
+_GST_SPECTRUM_COMMAND_TEMPLATE = """
+uridecodebin name=uridec
+    ! audioconvert
+    ! spectrum bands=%d threshold=%d interval=%d post-messages=true message-magnitude=true
+    ! fakesink sync=false
+"""
+
+
+class RmsElementHandler:
+    def __init__(self, values):
+        self.rms_values = values
+
+    def handle_message(self, structure):
+        if structure.get_name() == "level":
+            rms_db = structure.get_value("rms")
+            if rms_db and all(not math.isnan(x) for x in rms_db):
+                # Calculate average of all channels (usually 2)
+                rms_db_avg = sum(rms_db) / len(rms_db)
+                # Normalize dB value to value between 0 and 1
+                rms = pow(10, (rms_db_avg / 20))
+                self.rms_values.append(rms)
+
+
+class SpectrumElementHandler:
+    def __init__(self, values: list[list[float]]):
+        self.values = values
+
+    def handle_message(self, structure):
+        if structure.get_name() == "spectrum":
+            success, magnitudes = structure.get_list("magnitude")
+            if not success or not magnitudes.n_values:
+                raise ValueError("Spectrum message has no magnitudes")
+            values = [magnitudes.get_nth(i)
+                      for i in range(magnitudes.n_values)]
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError(
+                    "Spectrum message contains non-finite magnitudes")
+            self.values.append(values)
+
+
+def _StartPipelineGeneric(filename: str,
+                          pipeline_cmd: str,
+                          element_handler: Callable[[Gst.Structure], None],
+                          condition: threading.Condition):
     uri = Gst.filename_to_uri(filename)
-    pipeline = Gst.parse_launch(_GST_COMMAND_TEMPLATE % interval)
+    pipeline = Gst.parse_launch(pipeline_cmd)
     pipeline.get_by_name("uridec").set_property("uri", uri)
     bus = pipeline.get_bus()
     bus_id = None
+    stop_lock = threading.Lock()
+    stopped = False
 
     def stop_pipeline():
-        print(f"Stopping pipeline: rms point: {len(rms_values)}")
-        with condition:
-            condition.notify()
-        pipeline.set_state(Gst.State.NULL)
-        bus.remove_signal_watch()
-        bus.disconnect(bus_id)
+        nonlocal stopped
+        with stop_lock:
+            if stopped:
+                return
+            with condition:
+                condition.notify()
+            stopped = True
+            pipeline.set_state(Gst.State.NULL)
+            bus.remove_signal_watch()
+            bus.disconnect(bus_id)
 
     def duration_nano() -> Optional[int]:
         success, duration = pipeline.query_duration(Gst.Format.TIME)
@@ -62,13 +111,14 @@ def StartPipelineForRmsValues(filename: str,
         else:
             return None
 
-    def on_bus_message(bus, message):
+    def on_bus_message(bus, message: Gst.Message):
         t = message.type
         if t == Gst.MessageType.ERROR:
             error, debug = message.parse_error()
             print(
                 f"Error received from element {message.src.get_name()}: {error}")
             print(f"Debugging information: {debug}")
+            stop_pipeline()
         elif t == Gst.MessageType.WARNING:
             err, debug = message.parse_warning()
             print(f"Warning: {err.message} {debug}")
@@ -93,26 +143,38 @@ def StartPipelineForRmsValues(filename: str,
             stop_pipeline()
             print("End of stream received.")
         elif t == Gst.MessageType.ELEMENT:
-            structure = message.get_structure()
-            if structure.get_name() == "level":
-                rms_db = structure.get_value("rms")
-                #
-                if rms_db and all(not math.isnan(x) for x in rms_db):
-                    # Calculate average of all channels (usually 2)
-                    rms_db_avg = sum(rms_db) / len(rms_db)
-                    # Normalize dB value to value between 0 and 1
-                    rms = pow(10, (rms_db_avg / 20))
-                    rms_values.append(rms)
-                    # if len(rms_vals) >= points:
-                    #    print(f"Collected {points} RMS values.")
-                    #    stop_pipeline()
+            try:
+                element_handler(message.get_structure())
+            except (TypeError, ValueError) as error:
+                print(f"Invalid audio analysis message: {error}")
+                stop_pipeline()
         # elif t == Gst.MessageType.STATE_CHANGED:
         #    old_state, new_state, pending_state = message.parse_state_changed()
         #    print(f"State change {old_state.value_nick} -> {new_state.value_nick}, pending: {pending_state.value_nick}")
 
     bus_id = bus.connect("message", on_bus_message)
     bus.add_signal_watch()
-    pipeline.set_state(Gst.State.PLAYING)
+    if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+        print("Failed to start pipeline")
+        stop_pipeline()
+    return stop_pipeline
+
+
+def StartPipelineForRmsValues(filename: str,
+                              interval: int,
+                              values: list,
+                              condition: threading.Condition):
+    _StartPipelineGeneric(filename, _GST_RMS_COMMAND_TEMPLATE %
+                          interval, RmsElementHandler(values).handle_message, condition)
+
+
+def StartPipelineForSpectrumValues(filename: str, interval: int, bands: int, values: list[list[float]], cond):
+    """Return magnitude values in dB for each time interval and frequency band."""
+
+    _StartPipelineGeneric(
+        filename, _GST_SPECTRUM_COMMAND_TEMPLATE % (
+            bands, SPECTRUM_MIN_DB, interval),
+        SpectrumElementHandler(values).handle_message, cond)
 
 
 def _MakePipelineForMediaPlaying(event_logger: callable, tag_reporter: callable):
@@ -136,8 +198,9 @@ def _MakePipelineForMediaPlaying(event_logger: callable, tag_reporter: callable)
     volume = Gst.ElementFactory.make("volume", "envelope-volume")
     if not all((pipeline, audio_filter, unifier, unifier_format, rgvolume, converter, volume)):
         raise RuntimeError("Could not create required GStreamer elements")
-    unifier_format.set_property("caps", Gst.Caps.from_string("audio/x-raw,format=F32LE"))
-    #unifier_format.set_property("caps", Gst.Caps.from_string("audio/x-raw,format=S32LE"))
+    unifier_format.set_property(
+        "caps", Gst.Caps.from_string("audio/x-raw,format=F32LE"))
+    # unifier_format.set_property("caps", Gst.Caps.from_string("audio/x-raw,format=S32LE"))
     rgvolume.set_property("fallback-gain", 0.0)
     rgvolume.set_property("album-mode", False)
     rgvolume.set_property("pre-amp", 0.0)
@@ -243,6 +306,7 @@ def _MakeVolumeEnvelopeControl(volume_envelope: Sequence[tuple[int, float]]):
             raise RuntimeError("Could not set volume envelope point")
     return control
 
+
 class MediaPipeline:
     def __init__(self, logger: callable, tag_reporter: callable):
         self._tag_reporter = tag_reporter
@@ -263,13 +327,15 @@ class MediaPipeline:
         self.pipeline.set_state(Gst.State.NULL)
         self.tag_cache.clear()
         self.playback_rate = 1.0
-        volume = self.pipeline.get_property("audio-filter").get_by_name("envelope-volume")
+        volume = self.pipeline.get_property(
+            "audio-filter").get_by_name("envelope-volume")
         binding = volume.get_control_binding("volume")
         if binding and not volume.remove_control_binding(binding):
             raise RuntimeError("Could not remove previous volume envelope")
         if volume_envelope:
             control = _MakeVolumeEnvelopeControl(volume_envelope)
-            binding = GstController.DirectControlBinding.new_absolute(volume, "volume", control)
+            binding = GstController.DirectControlBinding.new_absolute(
+                volume, "volume", control)
             if not binding or not volume.add_control_binding(binding):
                 raise RuntimeError("Could not bind volume envelope")
             volume.set_property("volume", volume_envelope[0][1])
@@ -282,17 +348,17 @@ class MediaPipeline:
             self.pipeline.set_state(Gst.State.PAUSED)
             self._get_state()  # ensure the pipeline has processed the state change
             self.pipeline.send_event(
-                             Gst.Event.new_seek(
-                                 self.playback_rate,
-                                 Gst.Format.TIME,
-                                 # FASTER seek with "KEY_UNIT"
-                                 Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
-                                 Gst.SeekType.SET,
-                                 play_range[0],
-                                 Gst.SeekType.SET,
-                                 play_range[1],
-                             )
-                         )
+                Gst.Event.new_seek(
+                    self.playback_rate,
+                    Gst.Format.TIME,
+                    # FASTER seek with "KEY_UNIT"
+                    Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                    Gst.SeekType.SET,
+                    play_range[0],
+                    Gst.SeekType.SET,
+                    play_range[1],
+                )
+            )
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def _get_state(self) -> tuple[int, int, int]:
