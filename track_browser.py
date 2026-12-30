@@ -307,9 +307,9 @@ class TrackBrowser(textual.widget.Widget):
         tui_util.NoShow("l", "edit_column_layout", "Edit Column Layout"),
         #
         tui_util.NoShow("space", "toggle_selected", "(Un)Select Row"),
-        tui_util.NoShow("p", "purge_track", "Purge Current Tracks"),
-        tui_util.NoShow("control+p", "purge_marked_track",
-                        "Purge Marked Tracks"),
+        tui_util.NoShow("p", "junk_track", "Junk Current Tracks"),
+        tui_util.NoShow("control+p", "junk_marked_track",
+                        "Junk Marked Tracks"),
         tui_util.NoShow("c", "copy_row", "Copy Row"),
         tui_util.NoShow("ctrl+c", "copy_marked_rows", "Copy Marked Rows"),
         tui_util.NoShow("x", "cut_row", "Cut Marked Rows"),
@@ -857,9 +857,9 @@ class TrackBrowser(textual.widget.Widget):
             return [self._tracks[index]]
         return [t for t, f in zip(self._tracks, self._flags) if f & FLAG_MARKED]
 
-    def _generic_purge_tracks(self, use_current: bool) -> None:
-        purge_tracks = set(self._get_current_or_marked_tracks(use_current))
-        if not tracks:
+    def _generic_junk_tracks(self, use_current: bool) -> None:
+        junk_tracks = set(self._get_current_or_marked_tracks(use_current))
+        if not junk_tracks:
             return
 
         if self._active_playlist is not None:
@@ -871,7 +871,7 @@ class TrackBrowser(textual.widget.Widget):
             if not confirmed:
                 return
             try:
-                self._data_provider.delete_tracks(list(purge_tracks))
+                self._data_provider.delete_tracks(list(junk_tracks))
             except (client.ClientError, OSError) as error:
                 logging.exception("Cannot delete track")
                 self.set_status(f"Cannot delete track: {error}")
@@ -879,7 +879,7 @@ class TrackBrowser(textual.widget.Widget):
             tracks, flags, row_keys = [], [], []
             row_keys_del = []
             for t, f, r in zip(self._tracks, self._flags, self._row_keys):
-                if t not in purge_tracks:
+                if t not in junk_tracks:
                     tracks.append(t)
                     flags.append(f)
                     row_keys.append(r)
@@ -889,16 +889,16 @@ class TrackBrowser(textual.widget.Widget):
                 self._tracks, self._flags, self._row_keys, set(row_keys_del))
             self.set_status(f"Trashed {len(tracks)}")
 
-        m = str(purge_tracks) if len(
-            purge_tracks) == 1 else f"{len(purge_tracks)} tracks"
+        m = str(junk_tracks) if len(
+            junk_tracks) == 1 else f"{len(junk_tracks)} tracks"
         self.app.push_screen(
             tui_util.ConfirmScreen(f"Trash {m}?"), _confirm)
 
-    def action_purge_track(self) -> None:
-        self._generic_purge_tracks(True)
+    def action_junk_track(self) -> None:
+        self._generic_junk_tracks(True)
 
-    def action_purge_marked_tracks(self) -> None:
-        self._generic_purge_tracks(False)
+    def action_junk_marked_tracks(self) -> None:
+        self._generic_junk_tracks(False)
 
     def action_measure_bpm(self) -> None:
         filename, flags, row_key = self.get_row(self.get_current_index())
