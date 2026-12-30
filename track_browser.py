@@ -1,6 +1,8 @@
 """Track browser for displaying and managing audio tracks."""
+from fileinput import filename
 from itertools import zip_longest
 
+import asyncio
 import textual
 import logging
 import typing
@@ -17,6 +19,7 @@ import textual.containers
 
 #
 import client
+import audio_analysis
 import bpm_widget
 import editor_widget
 import input_widget
@@ -25,6 +28,7 @@ import tui_util
 import layout
 import metadata
 import membership_widget
+import media_player
 import query_metainfo
 
 ROW_LIMIT = 2000000
@@ -298,12 +302,14 @@ class TrackBrowser(textual.widget.Widget):
     BINDINGS = [
         ("s", "sort", "Sort Rows"),
         ("f", "filter", "Filter Rows"),
-        ("i", "show_info", "Info"),
         ("e", "edit_metadata_track", "Edit Metadata"),
         ("control+e", "edit_metadata_marked_tracks", "Edit Marked Metadata"),
 
         ("b", "measure_bpm", "Measure BPM"),
+        ("I", "show_info", "Info"),
+        ("S", "show_spectrogram", "Show Spectrogram"),
         ("w", "toggle_writable", "Toggle Read/Write"),
+
         tui_util.NoShow("W", "force_writable", "Force Writable"),
 
         ("m", "list_membership", "List Membership"),
@@ -548,7 +554,8 @@ class TrackBrowser(textual.widget.Widget):
 
     def refresh_table(self) -> None:
         """plays the role of on_mount"""
-        logging.info("TrackBrowser::refresh_table  %d tracks", len(self._tracks))
+        logging.info("TrackBrowser::refresh_table  %d tracks",
+                     len(self._tracks))
 
         if len(self._tracks) != len(self._flags):
             self._current_epoch = self._data_provider.get_epoch()
@@ -794,6 +801,16 @@ class TrackBrowser(textual.widget.Widget):
 
         rows = metadata_dumper.ExtractMetadataRaw(filename)
         self.app.push_screen(MetadataScreen(filename, rows))
+
+    def action_show_spectrogram(self) -> None:
+        filename, _, _ = self.get_row(self.get_current_index())
+        if filename is None:
+            self.set_status("No row under cursor")
+            return
+        values = media_player.ExtractSpectrumValues(filename, 1000, 256)
+        image = audio_analysis.ImageFromSpectrumValues(values)
+        self.app.push_screen(tui_util.ImageScreen(image))
+
 
     def action_list_membership(self) -> None:
         """Show the playlists containing the track under the cursor."""
@@ -1171,5 +1188,9 @@ if __name__ == "__main__":
             if not isinstance(self.screen, logger_widget.LoggerScreen):
                 self.push_screen("logger")
 
-    app = _App()
-    app.run()
+    loop = media_player.GstBackgroundLoop()
+    try:
+        app = _App()
+        app.run()
+    finally:
+        loop.stop_loop()

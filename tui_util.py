@@ -4,17 +4,35 @@ from typing import Callable, ParamSpec, TypeVar, Any
 import logging
 
 #
+import PIL
+import PIL.Image
 import textual.widgets
 import textual.binding
 import textual.app
 import textual.containers
 import textual.screen
 import rich.text
-
+import textual_image.widget
 #
 import layout
 import metadata
 import client
+
+
+class ImageScreen(textual.screen.ModalScreen[None]):
+    """Display an image until Escape is pressed."""
+
+    BINDINGS = [("escape", "close", "Close")]
+
+    def __init__(self, image: PIL.Image.Image) -> None:
+        super().__init__()
+        self._image = image
+
+    def compose(self) -> textual.app.ComposeResult:
+        yield textual_image.widget.Image(self._image)
+
+    def action_close(self) -> None:
+        self.dismiss()
 
 
 class ConfirmScreen(textual.screen.ModalScreen[bool]):
@@ -50,7 +68,6 @@ class ConfirmScreen(textual.screen.ModalScreen[bool]):
                 yield textual.widgets.Label("", id="spacer2")
                 yield textual.widgets.Button(self._yes_label, id="confirm")
                 yield textual.widgets.Label("", id="spacer3")
-
 
     def action_cancel(self) -> None:
         self.dismiss(False)
