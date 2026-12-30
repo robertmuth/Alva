@@ -9,6 +9,7 @@ import typing
 import datetime
 import time
 import mutagen
+import PIL.Image
 
 #
 import textual.widget
@@ -16,6 +17,7 @@ import textual.screen
 import textual.widgets
 import textual.app
 import textual.containers
+import textual_image.widget
 
 #
 import client
@@ -27,6 +29,7 @@ import metadata_dumper
 import tui_util
 import layout
 import metadata
+import metadata_cache
 import membership_widget
 import media_player
 import query_metainfo
@@ -295,6 +298,48 @@ class MetadataScreen(textual.screen.ModalScreen):
         self.dismiss()
 
 
+class CoverArtScreen(textual.screen.ModalScreen[None]):
+    """Display embedded and directory artwork side by side."""
+
+    BINDINGS = [("escape", "close", "Close")]
+
+    DEFAULT_CSS = """
+    CoverArtScreen { align: center middle; }
+    CoverArtScreen > Horizontal {
+        width: 90%;
+        height: 90%;
+        border: round $primary;
+    }
+    CoverArtScreen Vertical { width: 1fr; height: 1fr; }
+    CoverArtScreen Image {
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 100%;
+    }
+    """
+
+    def __init__(self, embedded: PIL.Image.Image | None,
+                 directory: PIL.Image.Image | None) -> None:
+        super().__init__()
+        self._embedded = embedded
+        self._directory = directory
+
+    def compose(self) -> textual.app.ComposeResult:
+        with textual.containers.Horizontal():
+            for title, image in (("Embedded", self._embedded),
+                                 ("Directory", self._directory)):
+                with textual.containers.Vertical():
+                    yield textual.widgets.Label(title)
+                    if image is None:
+                        yield textual.widgets.Label("No artwork found")
+                    else:
+                        yield textual_image.widget.Image(image)
+
+    def action_close(self) -> None:
+        self.dismiss()
+
+
 class TrackBrowser(textual.widget.Widget):
     """A Textual widget for browsing songs from a TrackDB"""
     DEFAULT_CSS = CSS
@@ -308,6 +353,7 @@ class TrackBrowser(textual.widget.Widget):
         ("b", "measure_bpm", "Measure BPM"),
         ("I", "show_info", "Info"),
         ("S", "show_spectrogram", "Show Spectrogram"),
+        ("A", "show_cover_art", "Show Cover Art"),
         ("w", "toggle_writable", "Toggle Read/Write"),
 
         tui_util.NoShow("W", "force_writable", "Force Writable"),
@@ -810,6 +856,15 @@ class TrackBrowser(textual.widget.Widget):
         values = media_player.ExtractSpectrumValues(filename, 1000, 256)
         image = audio_analysis.ImageFromSpectrumValues(values)
         self.app.push_screen(tui_util.ImageScreen(image))
+
+    def action_show_cover_art(self) -> None:
+        filename, _, _ = self.get_row(self.get_current_index())
+        if filename is None:
+            self.set_status("No row under cursor")
+            return
+        embedded = metadata_cache.LoadCoverArtEmbedded(filename)
+        directory = metadata_cache.LoadCoverArtDirectory(filename)
+        self.app.push_screen(CoverArtScreen(embedded, directory))
 
 
     def action_list_membership(self) -> None:
