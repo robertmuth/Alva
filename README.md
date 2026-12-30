@@ -22,18 +22,20 @@ different client window. Start a client like so:
 
 `uv run --offline --with glib,textual,textual_image,gst,PyGObject ./alva.py`
 
+Use a modern terminal app like `kitty` for best results.
+
 ## Goals
 
 * Focus on locally stored music track
 * Small code base (<< 10kLOC)
 * Few dependencies
-* TUI (not GUI)
+* TUI (not GUI) but cover art and waveforms will be shown on modern terminals like kitty 
 * Easy managing of many Playlist in .m3u format
 * Works nicely with at least 100,000 (local) songs
 * Fast even when doing a cold start and all metadata has to be re-read
 * Strong protection of high value artifacts like playlists
+  (playlists are readonly until explicitly unlocked)
 * Multiple views/windows into the same data without corruption due to race conditions
-* Playlists are readonly until explicitly unlocked
 * Mostly self explanatory through intuitive design and built-in help texts.
 * Basic metadata editing
 
@@ -44,7 +46,7 @@ different client window. Start a client like so:
   (scrobble being a possible exception)
 * Support of non-local music files (streaming services, radio stations)
 * Platforms other than Linux
-* Unnecessary sound/audio control (except track-replain gain). Volume control
+* Unnecessary sound/audio control except track-replain gain. Volume control
   equalization, etc. must be controlled via pipewire/pulse/audio
 
 
