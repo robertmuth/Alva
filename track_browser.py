@@ -143,6 +143,9 @@ class DataProvider:
     def all_tracks(self) -> list[str]:
         return list(self._db.keys())
 
+    def get_epoch(self) -> tuple[int, int]:
+        return self._db_epoch, self._memberships_epoch
+
     def get_total_duration_and_size(self, tracks: list[str]) -> tuple[datetime.timedelta, int]:
         total_duration = datetime.timedelta()
         total_size = 0
@@ -307,8 +310,8 @@ class TrackBrowser(textual.widget.Widget):
         tui_util.NoShow("l", "edit_column_layout", "Edit Column Layout"),
         #
         tui_util.NoShow("space", "toggle_selected", "(Un)Select Row"),
-        tui_util.NoShow("p", "junk_track", "Junk Current Tracks"),
-        tui_util.NoShow("control+p", "junk_marked_track",
+        tui_util.NoShow("j", "junk_track", "Junk Current Tracks"),
+        tui_util.NoShow("control+j", "junk_marked_track",
                         "Junk Marked Tracks"),
         tui_util.NoShow("c", "copy_row", "Copy Row"),
         tui_util.NoShow("ctrl+c", "copy_marked_rows", "Copy Marked Rows"),
@@ -350,6 +353,7 @@ class TrackBrowser(textual.widget.Widget):
         super().__init__(**kwargs)
         #
         self._data_provider = data_provider
+        self._current_epoch = None
         self._active_playlist = active_playlist
         self._clipboard = clipboard
         #
@@ -544,16 +548,19 @@ class TrackBrowser(textual.widget.Widget):
 
     def refresh_table(self) -> None:
         """plays the role of on_mount"""
+        logging.info("TrackBrowser::refresh_table  %d tracks", len(self._tracks))
+
         if len(self._tracks) != len(self._flags):
+            self._current_epoch = self._data_provider.get_epoch()
             # only happens at mount time
             tracks = self._tracks
-            logging.info("TrackBrowser: on_mount %d tracks", len(tracks))
             self._install_tracks(tracks)
             if self._active_playlist:
                 self._mark_tracks(self._active_playlist.pre_marked_tracks)
             return
-
-        if self._data_provider.refresh_data():
+        old_epoch = self._current_epoch
+        self._current_epoch = self._data_provider.get_epoch()
+        if self._current_epoch != old_epoch:
             for track, flags, row_key in zip(self._tracks, self._flags, self._row_keys):
                 self._update_one_row(track, flags, row_key)
 

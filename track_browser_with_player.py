@@ -135,6 +135,11 @@ TODO
             yield self._track_browser
         yield textual.widgets.Footer()
 
+    # Note: we need both on_mount and on_screen_resume otherwise we trigger some
+    # strange performance issue
+    def on_mount(self) -> None:
+        self._track_browser.refresh_table()
+
     def on_screen_resume(self) -> None:
         self._track_browser.refresh_table()
 
