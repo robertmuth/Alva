@@ -16,6 +16,20 @@ import time
 import threading
 
 
+def _ImageFromRmsValues(values: list[float]) -> PIL.Image.Image:
+    image = PIL.Image.new("1", (len(values), 48), 0)
+    draw = PIL.ImageDraw.Draw(image)
+    max_value = max(values)
+    for x, value in enumerate(values):
+        # height = round(min(max(value, 0), 1) * image.height)
+        height = round(max(value, 0) / max_value * image.height)
+        middle = image.height // 2
+        if height:
+            draw.line((x, middle - height // 2, x,
+                      middle + height // 2 - 1), fill=1)
+    return image
+
+
 def MakeWaveform(filename) -> PIL.Image.Image:
     condition = threading.Condition()
 
@@ -41,17 +55,7 @@ def MakeWaveform(filename) -> PIL.Image.Image:
 
     if not values:
         raise ValueError("No waveform values were collected")
-
-    image = PIL.Image.new("1", (len(values), 50), 0)
-    draw = PIL.ImageDraw.Draw(image)
-    max_value = max(values)
-    for x, value in enumerate(values):
-        # height = round(min(max(value, 0), 1) * image.height)
-        height = round(max(value, 0) / max_value * image.height)
-        if height:
-            top = (image.height - height) // 2
-            draw.line((x, top, x, top + height - 1), fill=1)
-    return image
+    return _ImageFromRmsValues(values)
 
 
 EMPTY_PIL_IMAGE = PIL.Image.new("RGB", (1, 1))
